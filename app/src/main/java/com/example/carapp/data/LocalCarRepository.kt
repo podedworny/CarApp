@@ -29,7 +29,9 @@ class LocalCarRepository(private val storage: LocalGarageStorage, private val to
         val cars = decodeCars(preferences.getString("cars", "[]"))
         // Remove the car and its service history in the same persisted transaction.
         check(preferences.edit().putString("cars", encodeCars(cars.filterNot { it.id == id }))
-            .remove(LocalGarageStorage.serviceKey(id)).remove(LocalGarageStorage.reminderKey(id)).commit()) { "Cannot delete car" }
+            .remove(LocalGarageStorage.serviceKey(id)).remove(LocalGarageStorage.reminderKey(id)).remove(LocalGarageStorage.obdKey(id)).commit()) { "Cannot delete car" }
+        storage.photoDirectory(id).deleteRecursively()
+        Unit
     }
 
     private fun decodeCars(json: String?): List<Car> {

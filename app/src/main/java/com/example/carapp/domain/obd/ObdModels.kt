@@ -1,0 +1,53 @@
+package com.example.carapp.domain.obd
+
+enum class ObdPid(val code: Int, val unit: String, val bytes: Int) {
+    ENGINE_LOAD(0x04, "%", 1), COOLANT(0x05, "°C", 1), RPM(0x0C, "obr./min", 2),
+    SPEED(0x0D, "km/h", 1), INTAKE_TEMPERATURE(0x0F, "°C", 1),
+    AIR_FLOW(0x10, "g/s", 2), THROTTLE(0x11, "%", 1), VOLTAGE(0x42, "V", 2);
+
+    fun decode(data: List<Int>): Double? {
+        if (data.size < bytes) return null
+        val a = data[0]
+        val b = data.getOrElse(1) { 0 }
+        return when (this) {
+            ENGINE_LOAD, THROTTLE -> a * 100.0 / 255
+            COOLANT, INTAKE_TEMPERATURE -> a - 40.0
+            RPM -> (256 * a + b) / 4.0
+            SPEED -> a.toDouble()
+            AIR_FLOW -> (256 * a + b) / 100.0
+            VOLTAGE -> (256 * a + b) / 1000.0
+        }
+    }
+}
+
+data class ObdReading(val pid: ObdPid, val value: Double, val capturedAt: Long)
+data class ObdDevice(val address: String, val name: String)
+data class ObdConnectionInfo(val adapter: String, val protocol: String, val supportedPids: Set<Int>, val demo: Boolean)
+enum class DtcKind(val mode: Int) { CONFIRMED(0x03), PENDING(0x07), PERMANENT(0x0A) }
+enum class DtcReadStatus { SUCCESS, NO_DATA, UNSUPPORTED }
+data class DtcResult(val kind: DtcKind, val status: DtcReadStatus, val codes: List<String>)
+data class ObdScan(val capturedAt: Long, val results: List<DtcResult>, val readings: List<ObdReading>)
+data class ObdReport(val id: String, val carId: String, val adapter: String, val protocol: String,
+                     val demo: Boolean, val scan: ObdScan)
+
+interface ObdTransport {
+    suspend fun connect()
+    suspend fun command(command: String): String
+    /** Must immediately unblock a pending connect/read, including from another thread. */
+    fun close()
+}
+interface ObdSession {
+    suspend fun connect(): ObdConnectionInfo
+    suspend fun readLive(): List<ObdReading>
+    suspend fun scan(): ObdScan
+    fun close()
+}
+fun interface ObdSessionFactory { fun create(device: ObdDevice?): ObdSession }
+fun interface ObdDeviceProvider { suspend fun pairedDevices(): List<ObdDevice> }
+interface ObdReportRepository {
+    suspend fun getReports(carId: String): List<ObdReport>
+    suspend fun save(report: ObdReport)
+}
+
+data class ObdDependencies(val devices: ObdDeviceProvider, val sessions: ObdSessionFactory,
+                           val reports: ObdReportRepository)

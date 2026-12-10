@@ -19,7 +19,7 @@ import java.util.Locale
 
 internal fun LazyListScope.vehicleOverview(car: Car, service: VehicleServiceState, reminders: ReminderState,
     today: Long, onMileage: () -> Unit, onService: () -> Unit, onReminders: () -> Unit,
-    onCosts: () -> Unit, onAddService: () -> Unit, onRetryService: () -> Unit) {
+    onCosts: () -> Unit, onAddService: () -> Unit, onRetryService: () -> Unit, onObd: () -> Unit = {}) {
     item {
         BoxWithConstraints {
             val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f
@@ -87,6 +87,21 @@ internal fun LazyListScope.vehicleOverview(car: Car, service: VehicleServiceStat
                     Text("Koszty serwisu", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(if (service.loading || service.loadError) "—" else formatCost(service.entries.sumOf { it.costMinor ?: 0 }),
                         style = MaterialTheme.typography.titleLarge)
+                }
+                AppIcon(CarAppIcon.NEXT)
+            }
+        }
+    }
+    item {
+        Card(onClick = onObd, shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(CarAppIcon.MILEAGE, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Diagnostyka OBD-II", style = MaterialTheme.typography.titleMedium)
+                    Text("Parametry silnika i raporty", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 AppIcon(CarAppIcon.NEXT)
             }

@@ -51,3 +51,11 @@ Dodane sprawdzenia: propozycja tylko po udanym zapisie większego przebiegu, bra
 Przeszło 45 testów jednostkowych i 17 testów w emulatorze, w tym dotychczasowe przepływy serwisu, przypomnień i licznika po zmianie nawigacji. Lint nie zgłosił błędów blokujących.
 
 Obejrzano zrzuty nowego garażu, ekranu pojazdu w jasnym i ciemnym motywie oraz wariantu o szerokości 320 dp z czcionką 130%. Kontrola wizualna wykryła nadmierne zawijanie marki i etykiety nawigacji — poprawiono rozmiar ilustracji, akcję licznika i etykietę „Terminy”. Testy układu sprawdzają otwarcie auta z karty, dostępność menu i wszystkich sekcji oraz akcję aktualizacji przebiegu. Zrzuty są generowane jako artefakty testowe; nie są częścią zasobów aplikacji.
+
+## Aktualizacja: OBD-II — 2026-11-22
+
+Końcowo przeszło 59 testów jednostkowych i 20 testów w emulatorze Pixel 9 / API 37; Android Lint nie zgłosił błędów blokujących. Zbudowano debug APK. Obejrzano zrzuty panelu demonstracyjnego i ponownie otwartego raportu.
+
+Nowe testy sprawdzają formuły PID, maski dostępnych parametrów z kilku odpowiedzi, echa i komunikaty adaptera, CAN multiline, kontrolę kolejności ramek, DTC dla CAN i starszych protokołów, odróżnienie braku danych od braku kodów, odrzucenie uciętych odpowiedzi, brak komend zapisu, serializację skanu z pollingiem, brak ECU, timeout, anulowanie i utratę sesji. Testy raportów obejmują round trip, idempotentny zapis, zachowanie statusu NO_DATA i oznaczenia DEMO, oddzielenie pojazdów oraz kaskadowe usunięcie danych. Test UI przechodzi z pojazdu do diagnostyki, łączy demo, wykonuje skan, zapisuje go i ponownie otwiera raport po rozłączeniu.
+
+Nie przeprowadzono fizycznego testu Bluetooth / ELM327 / ECU. Test demonstracyjny korzysta z rzeczywistego parsera i sesji, ale z syntetycznego transportu; nie dowodzi kompatybilności z konkretnym adapterem. Do weryfikacji na sprzęcie: parowanie i uprawnienie na Androidzie, połączenie przy włączonym zapłonie, rzeczywiste maski PID i protokół, odłączenie adaptera, timeout, porównanie kodów z niezależnym czytnikiem oraz powrót aplikacji z tła. BLE, Wi-Fi, freeze frame, VIN i diagnostyka OEM nie należą do tej implementacji.

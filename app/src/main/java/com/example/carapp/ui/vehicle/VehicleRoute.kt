@@ -1,5 +1,8 @@
 package com.example.carapp.ui.vehicle
 
+import com.example.carapp.domain.obd.ObdDependencies
+import com.example.carapp.ui.obd.ObdRoute
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -21,7 +24,8 @@ import kotlinx.coroutines.isActive
 @Composable
 fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepository,
                  reminderRepository: ReminderRepository, onBack: () -> Unit,
-                 onDelete: () -> Unit, modifier: Modifier = Modifier, onCarUpdated: (Car) -> Unit = {}) {
+                 onDelete: () -> Unit, modifier: Modifier = Modifier, onCarUpdated: (Car) -> Unit = {}, obdDependencies: ObdDependencies? = null) {
+    var obdOpen by rememberSaveable(car.id) { mutableStateOf(false) }
     val serviceModel: VehicleServiceViewModel = viewModel(key = "vehicle-service:${car.id}",
         factory = VehicleServiceViewModel.Factory(car, repository))
     val reminderModel: ReminderViewModel = viewModel(key = "vehicle-reminders:${car.id}",
@@ -48,7 +52,9 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
     BackHandler(service.form.visible) { serviceModel.closeForm() }
     BackHandler(reminders.form.visible) { reminderModel.closeForm() }
     if (mileage.visible) MileageDialog(mileage, mileageModel::change, mileageModel::save, mileageModel::close)
-    if (service.form.visible) {
+    if (obdOpen && obdDependencies != null) {
+        ObdRoute(currentCar, obdDependencies, onBack = { obdOpen = false }, modifier = modifier)
+    } else if (service.form.visible) {
         ServiceFormScreen(currentCar, service.form, onBack = serviceModel::closeForm,
             onField = serviceModel::changeField, onType = serviceModel::changeType,
             onDate = serviceModel::changeDate, onSave = { serviceModel.save(currentCar.mileage) }, modifier = modifier)
@@ -63,7 +69,7 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
                 onAddService = { serviceModel.openForm(currentCar.mileage) }, onRetryService = serviceModel::load,
                 reminderState = reminders, todayMillis = today,
                 onAddReminder = { reminderModel.openForm(currentCar.mileage) }, onRetryReminders = reminderModel::load,
-                onCompleteReminder = reminderModel::toggleCompleted, onMileage = { mileageModel.open(currentCar.mileage) })
+                onCompleteReminder = reminderModel::toggleCompleted, onMileage = { mileageModel.open(currentCar.mileage) }, onObd = { if (obdDependencies != null) obdOpen = true })
         }
     }
 }

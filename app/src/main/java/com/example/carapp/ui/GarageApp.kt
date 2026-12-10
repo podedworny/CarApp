@@ -35,7 +35,7 @@ fun GarageApp(viewModel: GarageViewModel, container: AppContainer) {
                 onSave = viewModel::saveCar)
         } else if (selectedCar != null) {
             VehicleRoute(selectedCar, container.serviceRepository, container.carRepository, container.reminderRepository, onBack = viewModel::closeVehicle,
-                onDelete = { viewModel.requestDeleteCar(selectedCar.id) }, modifier = Modifier.padding(padding), onCarUpdated = viewModel::updateCarSnapshot)
+                onDelete = { viewModel.requestDeleteCar(selectedCar.id) }, modifier = Modifier.padding(padding), onCarUpdated = viewModel::updateCarSnapshot, obdDependencies = container.obd)
         } else {
             GarageScreen(cars = garage.cars, loaded = !garage.loading,
                 loadError = garage.loadError, modifier = Modifier.padding(padding),

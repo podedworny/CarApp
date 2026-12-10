@@ -29,7 +29,7 @@ fun VehicleScreen(car: Car, onBack: () -> Unit, onDelete: () -> Unit, modifier: 
     onAddService: () -> Unit = {}, onRetryService: () -> Unit = {},
     reminderState: ReminderState = ReminderState(loading = false), todayMillis: Long = ServiceDates.todayMillis(),
     onAddReminder: () -> Unit = {}, onRetryReminders: () -> Unit = {},
-    onCompleteReminder: (String) -> Unit = {}, onMileage: () -> Unit = {}) {
+    onCompleteReminder: (String) -> Unit = {}, onMileage: () -> Unit = {}, onObd: () -> Unit = {}) {
     var sectionName by rememberSaveable(car.id) { mutableStateOf(VehicleSection.OVERVIEW.name) }
     var menuOpen by rememberSaveable(car.id) { mutableStateOf(false) }
     val section = VehicleSection.valueOf(sectionName)
@@ -43,6 +43,7 @@ fun VehicleScreen(car: Car, onBack: () -> Unit, onDelete: () -> Unit, modifier: 
             Box {
                 IconButton(onClick = { menuOpen = true }) { AppIcon(CarAppIcon.MORE, "Akcje pojazdu") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Diagnostyka OBD-II") }, onClick = { menuOpen = false; onObd() })
                     DropdownMenuItem(text = { Text("Aktualizuj przebieg") }, onClick = { menuOpen = false; onMileage() })
                     DropdownMenuItem(text = { Text("Usuń samochód", color = MaterialTheme.colorScheme.error) },
                         onClick = { menuOpen = false; onDelete() })
@@ -57,7 +58,7 @@ fun VehicleScreen(car: Car, onBack: () -> Unit, onDelete: () -> Unit, modifier: 
                         onService = { sectionName = VehicleSection.SERVICE.name },
                         onReminders = { sectionName = VehicleSection.REMINDERS.name },
                         onCosts = { sectionName = VehicleSection.COSTS.name },
-                        onAddService = { sectionName = VehicleSection.SERVICE.name; onAddService() }, onRetryService = onRetryService)
+                        onAddService = { sectionName = VehicleSection.SERVICE.name; onAddService() }, onRetryService = onRetryService, onObd = onObd)
                     VehicleSection.SERVICE -> serviceHistory(serviceState, onAddService, onRetryService)
                     VehicleSection.COSTS -> serviceCosts(serviceState, onAddService, onRetryService)
                     VehicleSection.REMINDERS -> reminderContent(reminderState, car, todayMillis, onAddReminder, onRetryReminders, onCompleteReminder)

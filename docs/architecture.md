@@ -62,3 +62,17 @@ Garaż pokazuje zwarty nagłówek z akcją dodania auta oraz karty z ikoną samo
 Ekran pojazdu ma stały nagłówek i dolną nawigację: Przegląd, Serwis, Koszty, Terminy. Przegląd jest wydzielony do VehicleOverview i zawiera ilustrację auta, licznik, skróty oraz koszty serwisu. Sekcje otwierają się od góry. Wspólne komponenty obejmują AppIcon i RegistrationPlate. Grafiki to lokalne wektory Androida, bez sieci ani dodatkowej biblioteki ikon.
 
 Dopasowano neutralne kolory powierzchni, typografię i odstępy w obu motywach. Przy mniejszej szerokości lub większym foncie ilustracja zajmuje mniej miejsca, a aktualizacja licznika ma przycisk z ikoną ołówka. To pozostawia miejsce na markę, model i przebieg.
+
+## OBD-II — pierwszy etap (2026-11-22)
+
+Warstwa `domain/obd` definiuje transport, sesję, modele odczytów i raportów oraz parser odpowiedzi ELM327. `Elm327Session` serializuje komendy mutexem, inicjalizuje adapter, wykrywa dostępne PID-y i odpytuje tylko obsługiwane parametry panelu. Parser obsługuje odpowiedzi bez nagłówków, wielowierszowe wiadomości CAN z numerami linii, różnice w kodowaniu DTC CAN i starszych protokołów, odpowiedzi negatywne oraz brak danych. Ucięte ramki są odrzucane, zamiast być interpretowane jako brak błędów.
+
+`data/obd/BluetoothElmTransport` implementuje RFCOMM / SPP. Operacje blokujące działają na osobnym wątku; timeout lub anulowanie zamyka socket, co przerywa oczekujące natywne I/O. Transport dopuszcza zamknięty zbiór komend konfiguracji adaptera i odczytu. Nie zawiera polecenia kasowania DTC (Mode 04) ani poleceń zapisu do ECU. Urządzenia wybieramy z listy już sparowanych; nie uruchamiamy discovery. Android 12+ wymaga BLUETOOTH_CONNECT, starsze wersje używają BLUETOOTH z maxSdkVersion 30. BLE i Wi-Fi nie są obsługiwane.
+
+`ui/obd` ma własny ViewModel, stan połączenia, listę urządzeń, odczyty z ograniczoną historią 30 próbek, skan i historię raportów. Epoch sesji chroni przed opóźnionym wynikiem po rozłączeniu. Polling i skan nie przeplatają komend. Cykl życia ekranu zamyka sesję przy wyjściu z diagnostyki lub przejściu do tła. Nie ma usługi działającej w tle.
+
+`LocalObdReportRepository` przechowuje raporty oddzielnie dla każdego auta pod wspólnym zamkiem magazynu. Zapis jest idempotentny po ID, sprawdza istnienie samochodu i zachowuje status każdego trybu DTC. Usuwanie auta usuwa również jego raporty w tym samym zapisie. Raporty zawierają odczyty z sesji, nie freeze frame. Opisy DTC są ograniczoną listą podstawowych kodów; pozostałe mają jawny komunikat o konieczności sprawdzenia dokumentacji producenta. Nie implementowano pełnej diagnostyki ABS/SRS/OEM.
+
+Tryb demonstracyjny używa osobnego transportu syntetycznego pod tym samym parserem i sesją. Jest wybierany jawnie, nigdy jako automatyczny fallback nieudanego połączenia. Flaga `demo` jest zapisywana w raporcie i zachowywana przy eksporcie.
+
+Referencje implementacji: [dokumentacja ELM327](https://www.elmelectronics.com/wp-content/uploads/2017/01/ELM327DS.pdf), [połączenia Bluetooth Android](https://developer.android.com/develop/connectivity/bluetooth/connect-bluetooth-devices), [uprawnienia Bluetooth](https://developer.android.com/develop/connectivity/bluetooth/bt-permissions).

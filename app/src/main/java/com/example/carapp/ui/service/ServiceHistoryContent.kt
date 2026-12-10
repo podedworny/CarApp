@@ -42,6 +42,7 @@ private fun ServiceEntryCard(entry: ServiceEntry) {
             Text("${java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("pl-PL")).format(entry.mileage)} km")
             Text(entry.costMinor?.let(::formatCost) ?: "Koszt niepodany", fontWeight = FontWeight.SemiBold)
             if (entry.note.isNotBlank()) Text(entry.note, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ServicePhotosRow(entry)
         }
     }
 }

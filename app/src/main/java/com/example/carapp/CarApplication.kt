@@ -1,5 +1,7 @@
 package com.example.carapp
 
+import com.example.carapp.data.obd.*
+import com.example.carapp.domain.obd.*
 import android.app.Application
 import android.content.Context
 import com.example.carapp.data.LocalReminderRepository
@@ -15,9 +17,21 @@ class AppContainer(context: Context) {
     private val storage = LocalGarageStorage(context)
     val carRepository: CarRepository = LocalCarRepository(storage)
     val reminderRepository: ReminderRepository = LocalReminderRepository(storage)
+    val obd = ObdDependencies(BluetoothObdDevices(context),
+        ObdSessionFactory { device ->
+            if (device == null) Elm327Session(DemoElmTransport(), "Demo ELM327", demo = true)
+            else Elm327Session(BluetoothElmTransport(context, device.address), device.name)
+        }, LocalObdReportRepository(storage))
+    val photos = com.example.carapp.data.ServicePhotos(context.applicationContext, storage)
     val serviceRepository: ServiceRepository = LocalServiceRepository(storage)
 }
 
 class CarApplication : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
+    val notifications by lazy { com.example.carapp.notifications.ReminderNotifications(this, container) }
+
+    override fun onCreate() {
+        super.onCreate()
+        notifications.start()
+    }
 }
