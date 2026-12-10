@@ -40,7 +40,7 @@ fun ReminderFormScreen(car: Car, state: ReminderFormState, onBack: () -> Unit,
                 enabled = !state.saving, isError = state.submitted && errors.title,
                 supportingText = { if (state.submitted && errors.title) Text("Podaj nazwę czynności") }, modifier = Modifier.fillMaxWidth())
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Wymiana oleju", "Badanie techniczne", "Wymiana rozrządu", "Wymiana opon").forEach { title ->
+                listOf("Ubezpieczenie OC", "Badanie techniczne", "Wymiana oleju", "Wymiana rozrządu", "Wymiana opon").forEach { title ->
                     SuggestionChip(onClick = { onTitle(title) }, enabled = !state.saving, label = { Text(title) })
                 }
             }
@@ -78,7 +78,8 @@ fun ReminderFormScreen(car: Car, state: ReminderFormState, onBack: () -> Unit,
         }
         state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
         item {
-            Text("Przypomnienia są widoczne w aplikacji. Powiadomienia systemowe nie są jeszcze włączone.",
+            NotificationSetting()
+            Text("Telefon przypomni do 7 dni przed terminem i po osiągnięciu daty lub zapisanego przebiegu.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onSave, enabled = !state.saving, modifier = Modifier.fillMaxWidth()) {
                 Text(if (state.saving) "Zapisywanie…" else "Zapisz przypomnienie")

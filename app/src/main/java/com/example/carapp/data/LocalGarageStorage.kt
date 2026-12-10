@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 /** Both repositories share this lock, so deleting a car cannot race with adding its service. */
 class LocalGarageStorage(context: Context, private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, preferenceName: String = "garage") {
     private val preferences = context.applicationContext.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
+    private val photoRoot = java.io.File(context.filesDir, "service-photos")
+    fun photoDirectory(carId: String) = java.io.File(photoRoot, java.util.UUID.nameUUIDFromBytes(carId.toByteArray()).toString())
     private val mutex = Mutex()
 
     suspend fun <T> access(block: (SharedPreferences) -> T): T = mutex.withLock {
@@ -18,6 +20,7 @@ class LocalGarageStorage(context: Context, private val ioDispatcher: CoroutineDi
     }
 
     companion object {
+        fun obdKey(carId: String) = "obd:$carId"
         fun reminderKey(carId: String) = "reminders:$carId"
         fun serviceKey(carId: String) = "service:$carId"
         fun expenseKey(carId: String) = "expenses:$carId"

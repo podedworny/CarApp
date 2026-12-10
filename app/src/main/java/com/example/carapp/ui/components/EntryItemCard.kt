@@ -21,7 +21,8 @@ fun EntryItemCard(
     costText: String,
     note: String = "",
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null
 ) {
     var menuOpen by rememberSaveable(title, badgeLabel, costText) { mutableStateOf(false) }
     Card(
@@ -61,6 +62,7 @@ fun EntryItemCard(
                 )
                 Text(costText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
+            extraContent?.invoke(this)
         }
     }
 }

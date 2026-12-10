@@ -50,7 +50,8 @@ fun LazyListScope.serviceHistory(
                     costText = entry.costMinor?.let(::formatCost) ?: "Koszt niepodany",
                     note = entry.note,
                     onEdit = { onEdit(entry) },
-                    onDelete = { onDelete(entry) }
+                    onDelete = { onDelete(entry) },
+                    extraContent = { ServicePhotosRow(entry) }
                 )
             }
         }

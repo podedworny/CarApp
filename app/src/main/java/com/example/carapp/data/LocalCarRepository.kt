@@ -43,10 +43,12 @@ class LocalCarRepository(private val storage: LocalGarageStorage, private val to
 
     override suspend fun deleteCar(id: String): Unit = storage.access { preferences ->
         val cars = decodeCars(preferences.getString("cars", "[]"))
-        // Remove the car and its service history and expenses in the same persisted transaction.
+        // Remove the car and its service history, reminders, expenses, OBD reports and photos.
         check(preferences.edit().putString("cars", encodeCars(cars.filterNot { it.id == id }))
             .remove(LocalGarageStorage.serviceKey(id)).remove(LocalGarageStorage.reminderKey(id))
-            .remove(LocalGarageStorage.expenseKey(id)).commit()) { "Cannot delete car" }
+            .remove(LocalGarageStorage.expenseKey(id)).remove(LocalGarageStorage.obdKey(id)).commit()) { "Cannot delete car" }
+        storage.photoDirectory(id).deleteRecursively()
+        Unit
     }
 
     private fun decodeCars(json: String?): List<Car> {

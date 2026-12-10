@@ -1,5 +1,7 @@
 package com.example.carapp.ui.vehicle
 
+import com.example.carapp.domain.obd.ObdDependencies
+import com.example.carapp.ui.obd.ObdRoute
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -34,6 +36,7 @@ import kotlinx.coroutines.isActive
 private enum class VehicleDestination(val depth: Int) {
     MAIN(0),
     COST_CATEGORY(1),
+    OBD(1),
     FORM(2)
 }
 
@@ -49,7 +52,9 @@ private data class RouteScreenKey(
 fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepository,
                  reminderRepository: ReminderRepository, expenseRepository: ExpenseRepository,
                  onBack: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier,
-                 onCarUpdated: (Car) -> Unit = {}, onEdit: () -> Unit = {}) {
+                 onCarUpdated: (Car) -> Unit = {}, onEdit: () -> Unit = {},
+                 obdDependencies: ObdDependencies? = null) {
+    var obdOpen by rememberSaveable(car.id) { mutableStateOf(false) }
     val serviceModel: VehicleServiceViewModel = viewModel(key = "vehicle-service:${car.id}",
         factory = VehicleServiceViewModel.Factory(car, repository))
     val reminderModel: ReminderViewModel = viewModel(key = "vehicle-reminders:${car.id}",
@@ -93,8 +98,8 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
         selectedCategoryKey = null
     }
     if (mileage.visible) MileageDialog(mileage, mileageModel::change, mileageModel::save, mileageModel::close)
-
     val activeScreen = when {
+        obdOpen && obdDependencies != null -> RouteScreenKey(VehicleDestination.OBD)
         service.form.visible -> RouteScreenKey(VehicleDestination.FORM, ActiveForm.SERVICE, selectedCategoryKey)
         reminders.form.visible -> RouteScreenKey(VehicleDestination.FORM, ActiveForm.REMINDER, selectedCategoryKey)
         expenses.form.visible -> RouteScreenKey(VehicleDestination.FORM, ActiveForm.EXPENSE, selectedCategoryKey)
@@ -116,6 +121,9 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
         label = "vehicle-route-transition"
     ) { screen ->
         when {
+            screen.destination == VehicleDestination.OBD && obdDependencies != null -> ObdRoute(
+                currentCar, obdDependencies, onBack = { obdOpen = false }, modifier = modifier
+            )
             screen.form == ActiveForm.SERVICE -> ServiceFormScreen(
                 currentCar, service.form, onBack = serviceModel::closeForm,
                 onField = serviceModel::changeField, onType = serviceModel::changeType,
@@ -161,7 +169,7 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
                     reminderState = reminders, todayMillis = today,
                     onAddReminder = { reminderModel.openForm(currentCar.mileage) }, onRetryReminders = reminderModel::load,
                     onCompleteReminder = reminderModel::toggleCompleted, onMileage = { mileageModel.open(currentCar.mileage) },
-                    onEdit = onEdit)
+                    onEdit = onEdit, onObd = { if (obdDependencies != null) obdOpen = true })
             }
         }
     }
