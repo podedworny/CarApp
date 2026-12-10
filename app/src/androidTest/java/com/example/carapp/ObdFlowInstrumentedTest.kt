@@ -15,6 +15,7 @@ import com.example.carapp.domain.model.Car
 import com.example.carapp.domain.obd.*
 import com.example.carapp.ui.theme.CarAppTheme
 import com.example.carapp.ui.vehicle.VehicleRoute
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -37,7 +38,7 @@ class ObdFlowInstrumentedTest {
 
     @Test fun demoCanScanSaveAndReopenReportWithoutBluetoothPermission() {
         runBlocking { cars.addCar(car) }
-        val dependencies = ObdDependencies(ObdDeviceProvider { emptyList() },
+        val dependencies = ObdDependencies(ObdDeviceScanner { emptyFlow() },
             ObdSessionFactory { Elm327Session(DemoElmTransport(), "Demo ELM327", demo = true) }, reports)
         compose.setContent {
             CarAppTheme { Surface(Modifier.fillMaxSize()) {

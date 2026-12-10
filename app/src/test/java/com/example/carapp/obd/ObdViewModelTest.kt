@@ -3,6 +3,8 @@ package com.example.carapp.obd
 import com.example.carapp.domain.obd.*
 import com.example.carapp.ui.obd.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.*
 import org.junit.After
 import org.junit.Assert.*
@@ -72,8 +74,72 @@ class ObdViewModelTest {
         assertNotNull(model.state.value.error)
         assertTrue(session.closed)
     }
-    private fun model(repo: Reports, session: Session) = ObdViewModel("car-a", ObdDependencies(
-        ObdDeviceProvider { emptyList() }, ObdSessionFactory { session }, repo))
+    @Test fun `device scan publishes discovered devices and stops after timeout`() = runTest(dispatcher) {
+        val model = model(Reports(), Session(), ObdDeviceScanner {
+            flow {
+                emit(listOf(ObdDevice("AA:BB:CC:DD:EE:FF", "OBDII", -50)))
+                awaitCancellation()
+            }
+        })
+        runCurrent()
+        model.startDeviceScan(); runCurrent()
+        assertTrue(model.state.value.deviceScanning)
+        assertEquals(1, model.state.value.devices.size)
+        assertEquals("OBDII", model.state.value.devices.single().name)
+        advanceTimeBy(ObdViewModel.DEVICE_SCAN_MILLIS + 1); runCurrent()
+        assertFalse(model.state.value.deviceScanning)
+        assertTrue(model.state.value.devicesSearched)
+        assertEquals(1, model.state.value.devices.size)
+    }
+    @Test fun `connecting stops active device scan`() = runTest(dispatcher) {
+        var stopped = false
+        val model = model(Reports(), Session(), ObdDeviceScanner {
+            flow {
+                emit(listOf(ObdDevice("AA:BB:CC:DD:EE:FF", "OBDII", -50)))
+                try {
+                    awaitCancellation()
+                } finally {
+                    stopped = true
+                }
+            }
+        })
+        runCurrent()
+        model.startDeviceScan(); runCurrent()
+        model.connect(null); runCurrent()
+        assertTrue(stopped)
+        assertFalse(model.state.value.deviceScanning)
+        assertEquals(ObdConnectionState.CONNECTED, model.state.value.connection)
+        model.disconnect(); runCurrent()
+    }
+    @Test fun `scanner error sets deviceError and stops scanning`() = runTest(dispatcher) {
+        val model = model(Reports(), Session(), ObdDeviceScanner {
+            flow { throw IllegalStateException("Włącz Bluetooth, aby wyszukać adapter.") }
+        })
+        runCurrent()
+        model.startDeviceScan(); runCurrent()
+        assertEquals("Włącz Bluetooth, aby wyszukać adapter.", model.state.value.deviceError)
+        assertFalse(model.state.value.deviceScanning)
+    }
+    @Test fun `restarting device scan after stop keeps second scan active`() = runTest(dispatcher) {
+        val model = model(Reports(), Session(), ObdDeviceScanner {
+            flow {
+                emit(listOf(ObdDevice("AA:BB:CC:DD:EE:FF", "OBDII", -55)))
+                awaitCancellation()
+            }
+        })
+        runCurrent()
+        model.startDeviceScan(); runCurrent()
+        model.stopDeviceScan(); runCurrent()
+        assertFalse(model.state.value.deviceScanning)
+        model.startDeviceScan(); runCurrent()
+        assertTrue(model.state.value.deviceScanning)
+        model.stopDeviceScan(); runCurrent()
+    }
+    private fun model(
+        repo: Reports,
+        session: Session,
+        scanner: ObdDeviceScanner = ObdDeviceScanner { emptyFlow() }
+    ) = ObdViewModel("car-a", ObdDependencies(scanner, ObdSessionFactory { session }, repo))
 
     private class Session : ObdSession {
         var closed = false

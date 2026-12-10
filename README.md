@@ -23,7 +23,7 @@ W zakładce **Serwis** do każdego zapisanego wpisu można dodać kilka zdjęć 
 
 W ekranie pojazdu wybierz **Diagnostyka OBD-II**. Moduł ma trzy sekcje: dane na żywo, skan błędów i raporty.
 
-- Sparuj adapter ELM327 w systemowych ustawieniach Bluetooth. W aplikacji nadaj uprawnienie urządzeń w pobliżu, wybierz adapter i włącz zapłon. Ta wersja obsługuje Bluetooth Classic / SPP, bez BLE i Wi-Fi.
+- Podłącz adapter ELM327 Bluetooth LE do gniazda OBD-II i włącz zapłon; nie paruj go w systemowych ustawieniach Bluetooth. W aplikacji wybierz **Wyszukaj adapter OBD-II**, nadaj uprawnienie urządzeń w pobliżu (Android 12+) lub lokalizacji przy włączonej lokalizacji (Android 11 i starsze), a potem wybierz adapter z listy. Ta wersja obsługuje BLE (GATT), bez Bluetooth Classic / SPP i Wi-Fi.
 - Po połączeniu aplikacja pyta sterownik o obsługiwane parametry i pokazuje dostępne odczyty: RPM, prędkość, temperaturę płynu i dolotu, obciążenie, przepustnicę, przepływ powietrza i napięcie sterownika. Małe wykresy obejmują ostatnie 30 próbek danej sesji.
 - Skan odczytuje kody zapisane, oczekujące i trwałe. Brak danych i nieobsługiwany tryb są odróżniane od potwierdzonej pustej listy kodów. Moduł nie kasuje błędów ani nie programuje sterowników.
 - Wynik można zapisać przy pojeździe i udostępnić jako tekst. Parametry w raporcie są odczytami z sesji skanowania, a nie danymi freeze frame z chwili wystąpienia usterki. Usunięcie auta usuwa też jego raporty.

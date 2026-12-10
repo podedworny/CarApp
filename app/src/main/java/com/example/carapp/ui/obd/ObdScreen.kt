@@ -18,9 +18,9 @@ import com.example.carapp.ui.components.*
 private enum class ObdTab(val title: String) { LIVE("Dane na żywo"), SCAN("Skan błędów"), REPORTS("Raporty") }
 
 @Composable
-fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onRefreshDevices: () -> Unit,
-    onConnect: (ObdDevice) -> Unit, onDemo: () -> Unit, onDisconnect: () -> Unit, onScan: () -> Unit,
-    onSave: () -> Unit, onReloadReports: () -> Unit, onBluetoothSettings: () -> Unit,
+fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -> Unit,
+    onStopDeviceScan: () -> Unit, onConnect: (ObdDevice) -> Unit, onDemo: () -> Unit, onDisconnect: () -> Unit,
+    onScan: () -> Unit, onSave: () -> Unit, onReloadReports: () -> Unit,
     onAppSettings: () -> Unit, onShare: (ObdReport) -> Unit, modifier: Modifier = Modifier) {
     var tabName by rememberSaveable(car.id) { mutableStateOf(ObdTab.LIVE.name) }
     val tab = ObdTab.valueOf(tabName)
@@ -35,8 +35,8 @@ fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onRefreshDevices: (
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
-                ObdConnectionCard(state, historyOnly = tab == ObdTab.REPORTS, onRefreshDevices,
-                    onConnect, onDemo, onDisconnect, onBluetoothSettings, onAppSettings)
+                ObdConnectionCard(state, historyOnly = tab == ObdTab.REPORTS, onScanDevices,
+                    onStopDeviceScan, onConnect, onDemo, onDisconnect, onAppSettings)
             }
             state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
             item {

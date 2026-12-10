@@ -15,6 +15,7 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
     val state = _state.asStateFlow()
     private var session: ObdSession? = null
     private var epoch = 0
+    private var deviceScanEpoch = 0
     private var connectionJob: Job? = null
     private var pollJob: Job? = null
     private var scanJob: Job? = null
@@ -23,23 +24,55 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
 
     init { loadReports() }
 
-    fun refreshDevices() {
+    fun startDeviceScan() {
+        val s = _state.value
+        if (s.deviceScanning || s.connection != ObdConnectionState.DISCONNECTED) return
         devicesJob?.cancel()
-        _state.value = _state.value.copy(devicesLoading = true, deviceError = null)
+        val generation = ++deviceScanEpoch
+        _state.value = s.copy(deviceScanning = true, deviceError = null, devices = emptyList())
         devicesJob = viewModelScope.launch {
             try {
-                val devices = dependencies.devices.pairedDevices()
-                _state.value = _state.value.copy(devices = devices, devicesLoading = false)
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { _state.value = _state.value.copy(devices = emptyList(), devicesLoading = false, deviceError = message(error)) }
+                withTimeoutOrNull(DEVICE_SCAN_MILLIS) {
+                    dependencies.devices.scan().collect { list ->
+                        if (generation == deviceScanEpoch) {
+                            _state.value = _state.value.copy(devices = list)
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == deviceScanEpoch) {
+                    _state.value = _state.value.copy(deviceError = message(error))
+                }
+            } finally {
+                if (generation == deviceScanEpoch) {
+                    _state.value = _state.value.copy(deviceScanning = false, devicesSearched = true)
+                }
+            }
         }
     }
 
-    fun permissionDenied() {
-        _state.value = _state.value.copy(devices = emptyList(), deviceError = "Brak dostępu do Bluetooth. Nadaj uprawnienie „Urządzenia w pobliżu” w ustawieniach aplikacji.")
+    fun autoScan() {
+        if (_state.value.devices.isEmpty()) startDeviceScan()
+    }
+
+    fun stopDeviceScan() {
+        deviceScanEpoch++
+        devicesJob?.cancel()
+        devicesJob = null
+        if (_state.value.deviceScanning) {
+            _state.value = _state.value.copy(deviceScanning = false, devicesSearched = true)
+        }
+    }
+
+    fun bluetoothProblem(message: String) {
+        stopDeviceScan()
+        _state.value = _state.value.copy(deviceError = message)
     }
 
     fun connect(device: ObdDevice?) {
+        stopDeviceScan()
         disconnect()
         val generation = epoch
         val current = dependencies.sessions.create(device)
@@ -135,12 +168,20 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
 
     private fun message(error: Exception): String = when (error) {
         is TimeoutCancellationException -> "Adapter nie odpowiedział w wymaganym czasie. Sprawdź połączenie i zapłon, potem połącz ponownie."
-        is SecurityException -> "Brak dostępu do Bluetooth. Nadaj uprawnienie urządzeń w pobliżu."
-        is IOException -> "Połączenie z adapterem zostało przerwane. Sprawdź zasilanie adaptera i zapłon."
+        is SecurityException -> "Brak dostępu do Bluetooth. Nadaj uprawnienie „Urządzenia w pobliżu”."
+        is IOException -> error.message?.takeIf { it.isNotBlank() } ?: "Połączenie z adapterem zostało przerwane. Sprawdź zasilanie adaptera i zapłon."
         else -> error.message?.takeIf { it.isNotBlank() } ?: "Nie udało się odczytać danych OBD-II."
     }
 
-    override fun onCleared() { disconnect(); super.onCleared() }
+    override fun onCleared() {
+        stopDeviceScan()
+        disconnect()
+        super.onCleared()
+    }
+
+    companion object {
+        const val DEVICE_SCAN_MILLIS = 12000L
+    }
 
     class Factory(private val carId: String, private val dependencies: ObdDependencies) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
