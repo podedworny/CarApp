@@ -24,18 +24,29 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
 
     init { loadReports() }
 
+    private var alternatives = emptyList<List<ObdDevice>>()
+
     fun startDeviceScan() {
         val s = _state.value
         if (s.deviceScanning || s.connection != ObdConnectionState.DISCONNECTED) return
         devicesJob?.cancel()
         val generation = ++deviceScanEpoch
-        _state.value = s.copy(deviceScanning = true, deviceError = null, devices = emptyList())
+        alternatives = emptyList()
+        _state.value = s.copy(deviceScanning = true, devicesSearched = false,
+            deviceError = null, error = null, devices = emptyList())
         devicesJob = viewModelScope.launch {
             try {
                 withTimeoutOrNull(DEVICE_SCAN_MILLIS) {
                     dependencies.devices.scan().collect { list ->
                         if (generation == deviceScanEpoch) {
-                            _state.value = _state.value.copy(devices = list)
+                            val groups = ObdDevices.candidates(list)
+                            val wifi = list.filter { it.link == ObdLink.WIFI }
+                            alternatives = when {
+                                groups.isEmpty() && wifi.isNotEmpty() -> listOf(wifi)
+                                groups.size == 1 -> listOf(groups.single() + wifi)
+                                else -> groups
+                            }
+                            _state.value = _state.value.copy(devices = alternatives.map { it.first() })
                         }
                     }
                 }
@@ -45,16 +56,11 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
                 if (generation == deviceScanEpoch) {
                     _state.value = _state.value.copy(deviceError = message(error))
                 }
-            } finally {
-                if (generation == deviceScanEpoch) {
-                    _state.value = _state.value.copy(deviceScanning = false, devicesSearched = true)
-                }
             }
+            if (generation != deviceScanEpoch) return@launch
+            _state.value = _state.value.copy(deviceScanning = false, devicesSearched = true)
+            if (alternatives.size == 1) connect(alternatives.single().first())
         }
-    }
-
-    fun autoScan() {
-        if (_state.value.devices.isEmpty()) startDeviceScan()
     }
 
     fun stopDeviceScan() {
@@ -62,26 +68,21 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
         devicesJob?.cancel()
         devicesJob = null
         if (_state.value.deviceScanning) {
-            _state.value = _state.value.copy(deviceScanning = false, devicesSearched = true)
+            _state.value = _state.value.copy(deviceScanning = false, devicesSearched = false, devices = emptyList())
         }
     }
 
-    fun bluetoothProblem(message: String) {
-        stopDeviceScan()
-        _state.value = _state.value.copy(deviceError = message)
-    }
-
-    fun connect(device: ObdDevice?) {
+    fun connect(device: ObdDevice) {
         stopDeviceScan()
         disconnect()
         val generation = epoch
-        val current = dependencies.sessions.create(device)
-        session = current
+        val attempts = alternatives.firstOrNull { it.first() == device } ?: listOf(device)
         _state.value = _state.value.copy(connection = ObdConnectionState.CONNECTING, info = null, readings = emptyList(),
             traces = emptyMap(), error = null, currentReport = null, savedReportId = null)
         connectionJob = viewModelScope.launch {
             try {
-                val info = withTimeout(45000) { current.connect() }
+                val info = connectFirstAvailable(attempts)
+                val current = session ?: return@launch
                 if (generation != epoch) return@launch
                 _state.value = _state.value.copy(connection = ObdConnectionState.CONNECTED, info = info)
                 pollJob = viewModelScope.launch polling@{
@@ -101,9 +102,26 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
                     catch (error: Exception) { fail(generation, error) }
                 }
             } catch (timeout: TimeoutCancellationException) { fail(generation, timeout) }
-            catch (cancelled: CancellationException) { current.close(); throw cancelled }
+            catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { fail(generation, error) }
         }
+    }
+
+    private suspend fun connectFirstAvailable(attempts: List<ObdDevice>): ObdConnectionInfo {
+        for (device in attempts) {
+            currentCoroutineContext().ensureActive()
+            val candidate = dependencies.sessions.create(device)
+            session = candidate
+            try {
+                return withTimeout(45000) { candidate.connect() }
+            } catch (error: Exception) {
+                candidate.close()
+                currentCoroutineContext().ensureActive()
+                if (error is CancellationException && error !is TimeoutCancellationException) throw error
+                if (device == attempts.last()) throw error
+            }
+        }
+        error("Nie znaleziono adaptera.")
     }
 
     fun scan() {
@@ -117,7 +135,7 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
                 val scan = withTimeout(45000) { current.scan() }
                 if (generation == epoch) {
                     _state.value = _state.value.copy(scanning = false, currentReport = ObdReport(UUID.randomUUID().toString(),
-                        carId, info.adapter, info.protocol, info.demo, scan), savedReportId = null)
+                        carId, info.adapter, info.protocol, false, scan), savedReportId = null)
                 }
             } catch (timeout: TimeoutCancellationException) { fail(generation, timeout) }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -157,7 +175,8 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
         session?.close()
         session = null
         connectionJob?.cancel(); pollJob?.cancel(); scanJob?.cancel()
-        _state.value = _state.value.copy(connection = ObdConnectionState.DISCONNECTED, scanning = false)
+        _state.value = _state.value.copy(connection = ObdConnectionState.DISCONNECTED, scanning = false,
+            devices = emptyList(), devicesSearched = false)
     }
 
     private fun fail(generation: Int, error: Exception) {
@@ -168,8 +187,8 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
 
     private fun message(error: Exception): String = when (error) {
         is TimeoutCancellationException -> "Adapter nie odpowiedział w wymaganym czasie. Sprawdź połączenie i zapłon, potem połącz ponownie."
-        is SecurityException -> "Brak dostępu do Bluetooth. Nadaj uprawnienie „Urządzenia w pobliżu”."
-        is IOException -> error.message?.takeIf { it.isNotBlank() } ?: "Połączenie z adapterem zostało przerwane. Sprawdź zasilanie adaptera i zapłon."
+        is SecurityException -> "Zezwól aplikacji na dostęp do urządzeń w pobliżu."
+        is IOException -> "Nie udało się połączyć z autem. Sprawdź zapłon i zamknij inne aplikacje korzystające z adaptera."
         else -> error.message?.takeIf { it.isNotBlank() } ?: "Nie udało się odczytać danych OBD-II."
     }
 
@@ -180,7 +199,7 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
     }
 
     companion object {
-        const val DEVICE_SCAN_MILLIS = 12000L
+        const val DEVICE_SCAN_MILLIS = 20000L
     }
 
     class Factory(private val carId: String, private val dependencies: ObdDependencies) : ViewModelProvider.Factory {

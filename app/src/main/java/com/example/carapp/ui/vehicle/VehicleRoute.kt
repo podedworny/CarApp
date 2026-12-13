@@ -28,6 +28,7 @@ import com.example.carapp.ui.expenses.ExpenseFormScreen
 import com.example.carapp.ui.expenses.VehicleExpenseViewModel
 import com.example.carapp.ui.reminders.ReminderFormScreen
 import com.example.carapp.ui.reminders.ReminderViewModel
+import com.example.carapp.ui.reminders.rememberNotificationRequest
 import com.example.carapp.ui.service.ServiceFormScreen
 import com.example.carapp.ui.service.VehicleServiceViewModel
 import kotlinx.coroutines.delay
@@ -54,6 +55,7 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
                  onBack: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier,
                  onCarUpdated: (Car) -> Unit = {}, onEdit: () -> Unit = {},
                  obdDependencies: ObdDependencies? = null) {
+    val requestNotifications = rememberNotificationRequest()
     var obdOpen by rememberSaveable(car.id) { mutableStateOf(false) }
     val serviceModel: VehicleServiceViewModel = viewModel(key = "vehicle-service:${car.id}",
         factory = VehicleServiceViewModel.Factory(car, repository))
@@ -67,14 +69,17 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
     val reminders by reminderModel.state.collectAsStateWithLifecycle()
     val expenses by expenseModel.state.collectAsStateWithLifecycle()
     val mileage by mileageModel.state.collectAsStateWithLifecycle()
-    val currentCar = mileage.updatedCar ?: car
+    // The mileage model can predate an edit to the vehicle's other fields.
+    val currentCar = mileage.updatedCar?.takeIf { it.mileage >= car.mileage }?.let {
+        car.copy(mileage = it.mileage, mileageUpdatedDateMillis = it.mileageUpdatedDateMillis)
+    } ?: car
     val holder = rememberSaveableStateHolder()
     var selectedCategoryKey by rememberSaveable(car.id) { mutableStateOf<String?>(null) }
     val selectedCategory = CostCategorySelection.decode(selectedCategoryKey)
     val today by produceState(ServiceDates.todayMillis()) {
         while (isActive) { value = ServiceDates.todayMillis(); delay(60000) }
     }
-    LaunchedEffect(mileage.updatedCar) { mileage.updatedCar?.let(onCarUpdated) }
+    LaunchedEffect(currentCar) { if (currentCar != car) onCarUpdated(currentCar) }
     LaunchedEffect(service.suggestedMileage, currentCar.mileage) {
         service.suggestedMileage?.let { if (it <= currentCar.mileage) serviceModel.dismissMileageSuggestion() }
     }
@@ -91,12 +96,6 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
         DeleteEntryDialog(entry.title, expenses.deleting, expenses.deleteError,
             onConfirm = expenseModel::confirmDelete, onDismiss = expenseModel::cancelDelete)
     }
-    BackHandler(service.form.visible) { serviceModel.closeForm() }
-    BackHandler(reminders.form.visible) { reminderModel.closeForm() }
-    BackHandler(expenses.form.visible) { expenseModel.closeForm() }
-    BackHandler(selectedCategory != null && !service.form.visible && !reminders.form.visible && !expenses.form.visible) {
-        selectedCategoryKey = null
-    }
     if (mileage.visible) MileageDialog(mileage, mileageModel::change, mileageModel::save, mileageModel::close)
     val activeScreen = when {
         obdOpen && obdDependencies != null -> RouteScreenKey(VehicleDestination.OBD)
@@ -106,6 +105,16 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
         selectedCategory != null -> RouteScreenKey(VehicleDestination.COST_CATEGORY, ActiveForm.NONE, selectedCategoryKey)
         else -> RouteScreenKey(VehicleDestination.MAIN)
     }
+
+    fun closeCategory() { selectedCategoryKey = null }
+    val closeDetail: () -> Unit = when (activeScreen.form) {
+        ActiveForm.SERVICE -> serviceModel::closeForm
+        ActiveForm.REMINDER -> reminderModel::closeForm
+        ActiveForm.EXPENSE -> expenseModel::closeForm
+        ActiveForm.NONE -> ::closeCategory
+    }
+    BackHandler(activeScreen.destination == VehicleDestination.FORM ||
+        activeScreen.destination == VehicleDestination.COST_CATEGORY, onBack = closeDetail)
 
     AnimatedContent(
         targetState = activeScreen,
@@ -127,28 +136,28 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
             screen.form == ActiveForm.SERVICE -> ServiceFormScreen(
                 currentCar, service.form, onBack = serviceModel::closeForm,
                 onField = serviceModel::changeField, onType = serviceModel::changeType,
-                onDate = serviceModel::changeDate, onSave = { serviceModel.save(currentCar.mileage) }, modifier = modifier
+                onDate = serviceModel::changeDate, onSave = { serviceModel.save(currentCar.mileage, currentCar.year) }, modifier = modifier
             )
             screen.form == ActiveForm.REMINDER -> ReminderFormScreen(
                 currentCar, reminders.form, onBack = reminderModel::closeForm,
                 onTitle = reminderModel::title, onDate = reminderModel::date, onMileage = reminderModel::mileage,
                 onUseDate = reminderModel::useDate, onUseMileage = reminderModel::useMileage,
-                onSave = reminderModel::save, modifier = modifier
+                onSave = { reminderModel.save(currentCar.year, requestNotifications) }, modifier = modifier
             )
             screen.form == ActiveForm.EXPENSE -> ExpenseFormScreen(
                 currentCar, expenses.form, onBack = expenseModel::closeForm,
                 onField = expenseModel::changeField, onType = expenseModel::changeType,
-                onDate = expenseModel::changeDate, onSave = expenseModel::save, modifier = modifier
+                onDate = expenseModel::changeDate, onSave = { expenseModel.save(currentCar.year) }, modifier = modifier
             )
             screen.destination == VehicleDestination.COST_CATEGORY -> {
                 val category = CostCategorySelection.decode(screen.categoryKey)
-                if (category != null) {
+                if (category != null) holder.SaveableStateProvider(category.encode()) {
                     CostCategoryScreen(
                         car = currentCar,
                         selection = category,
                         serviceEntries = service.entries,
                         expenseEntries = expenses.entries,
-                        onBack = { selectedCategoryKey = null },
+                        onBack = ::closeCategory,
                         onAddService = { type -> serviceModel.openForm(currentCar.mileage, initialType = type) },
                         onEditService = serviceModel::openEditForm,
                         onDeleteService = serviceModel::requestDelete,
@@ -161,6 +170,7 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
             }
             else -> holder.SaveableStateProvider(car.id) {
                 VehicleScreen(currentCar, onBack, onDelete, modifier, serviceState = service,
+                    active = activeScreen.destination == VehicleDestination.MAIN,
                     onAddService = { serviceModel.openForm(currentCar.mileage) }, onRetryService = serviceModel::load,
                     onEditService = serviceModel::openEditForm, onDeleteService = serviceModel::requestDelete,
                     onOpenServiceCategory = { selectedCategoryKey = CostCategorySelection.Service(it).encode() },

@@ -53,11 +53,11 @@ class ReminderViewModel(private val car: Car, private val repository: ReminderRe
     fun useDate(value: Boolean) = edit { it.copy(dateEnabled = value) }
     fun useMileage(value: Boolean) = edit { it.copy(mileageEnabled = value) }
 
-    fun save() {
+    fun save(productionYear: Int = car.year, onSaved: () -> Unit = {}) {
         val input = _state.value.form
         if (!input.visible || input.saving || _state.value.loading || _state.value.loadError) return
         form(input.copy(submitted = true, error = null))
-        if (!validateReminder(input.title, input.dateEnabled, input.dateMillis, input.mileageEnabled, input.mileage, car.year).isValid) return
+        if (!validateReminder(input.title, input.dateEnabled, input.dateMillis, input.mileageEnabled, input.mileage, productionYear).isValid) return
         val entry = ServiceReminder(id = saved.get<String>("entryId") ?: return, carId = car.id,
             title = input.title.trim(), dueDateMillis = input.dateMillis.takeIf { input.dateEnabled },
             dueMileage = if (input.mileageEnabled) input.mileage.toInt() else null)
@@ -69,7 +69,11 @@ class ReminderViewModel(private val car: Car, private val repository: ReminderRe
                 saved.remove<String>("entryId")
                 form(ReminderFormState())
             } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { form(_state.value.form.copy(saving = false, error = "Nie udało się zapisać przypomnienia. Spróbuj ponownie.")) }
+            catch (_: Exception) {
+                form(_state.value.form.copy(saving = false, error = "Nie udało się zapisać przypomnienia. Spróbuj ponownie."))
+                return@launch
+            }
+            onSaved()
         }
     }
 

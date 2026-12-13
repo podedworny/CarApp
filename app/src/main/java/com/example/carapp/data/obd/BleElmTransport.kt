@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class BleElmTransport(context: Context, private val address: String) : ObdTransport {
     private val appContext = context.applicationContext
@@ -27,15 +28,14 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
     @Volatile private var gatt: BluetoothGatt? = null
     private val closed = AtomicBoolean(false)
     private val incoming = Channel<ByteArray>(Channel.UNLIMITED)
-    @Volatile private var pending: CompletableDeferred<Unit>? = null
+    private val pending = AtomicReference<CompletableDeferred<Unit>?>()
     @Volatile private var connected = false
     @Volatile private var rx: BluetoothGattCharacteristic? = null
     @Volatile private var tx: BluetoothGattCharacteristic? = null
     @Volatile private var txWriteType: Int = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
 
     private fun failPending(error: Exception) {
-        pending?.completeExceptionally(error)
-        pending = null
+        pending.getAndSet(null)?.completeExceptionally(error)
     }
 
     private fun lost(error: Exception) {
@@ -117,8 +117,7 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
                 val cccd = rxChar.getDescriptor(BleObdProfiles.uuid16(0x2902))
                 if (cccd == null) {
                     connected = true
-                    pending?.complete(Unit)
-                    pending = null
+                    pending.getAndSet(null)?.complete(Unit)
                     return
                 }
                 val value = if ((rxChar.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0) {
@@ -138,8 +137,7 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 connected = true
-                pending?.complete(Unit)
-                pending = null
+                pending.getAndSet(null)?.complete(Unit)
             } else {
                 failPending(IOException("Nie udało się uruchomić powiadomień BLE (kod $status)."))
             }
@@ -147,8 +145,7 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
 
         override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                pending?.complete(Unit)
-                pending = null
+                pending.getAndSet(null)?.complete(Unit)
             } else {
                 failPending(IOException("Nie udało się wysłać polecenia do adaptera."))
             }
@@ -214,11 +211,11 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
             for (attempt in 0 until 2) {
                 if (closed.get()) throw IOException("Połączenie anulowane.")
                 val deferred = CompletableDeferred<Unit>()
-                pending = deferred
+                pending.set(deferred)
                 val currentGatt = adapter.getRemoteDevice(address)
                     .connectGatt(appContext, false, callback, BluetoothDevice.TRANSPORT_LE)
                     ?: run {
-                        pending = null
+                        pending.set(null)
                         throw IOException("Nie udało się nawiązać połączenia Bluetooth LE.")
                     }
                 gatt = currentGatt
@@ -231,7 +228,7 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
                     return@withTimeout
                 } catch (error: IOException) {
                     lastError = error
-                    pending = null
+                    pending.set(null)
                     runCatching { currentGatt.close() }
                     if (gatt === currentGatt) gatt = null
                     if (attempt == 0 && !closed.get()) {
@@ -260,12 +257,12 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
             val end = minOf(offset + 20, bytes.size)
             val chunk = bytes.copyOfRange(offset, end)
             val ack = CompletableDeferred<Unit>()
-            pending = ack
+            pending.set(ack)
             val currentGatt = gatt ?: throw IOException("Adapter nie jest połączony.")
             val txChar = tx ?: throw IOException("Adapter nie jest połączony.")
             val started = writeCharacteristicCompat(currentGatt, txChar, chunk)
             if (!started) {
-                pending = null
+                pending.set(null)
                 throw IOException("Nie udało się wysłać polecenia do adaptera.")
             }
             withTimeout(3000) { ack.await() }
@@ -314,13 +311,5 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
             currentGatt?.disconnect()
             currentGatt?.close()
         }
-    }
-
-    companion object {
-        private val READ_ONLY_COMMANDS = setOf(
-            "ATZ", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0", "ATCAF1", "ATDP", "ATDPN",
-            "0100", "0120", "0140", "0104", "0105", "010C", "010D", "010F", "0110", "0111", "0142",
-            "03", "07", "0A"
-        )
     }
 }

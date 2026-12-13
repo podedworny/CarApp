@@ -21,8 +21,20 @@ enum class ObdPid(val code: Int, val unit: String, val bytes: Int) {
 }
 
 data class ObdReading(val pid: ObdPid, val value: Double, val capturedAt: Long)
-data class ObdDevice(val address: String, val name: String, val rssi: Int? = null)
-data class ObdConnectionInfo(val adapter: String, val protocol: String, val supportedPids: Set<Int>, val demo: Boolean)
+enum class ObdLink { BLE, CLASSIC, WIFI }
+
+data class ObdDevice(
+    val address: String,
+    val name: String,
+    val rssi: Int? = null,
+    val link: ObdLink = ObdLink.BLE,
+    val advertisesObd: Boolean = false
+) {
+    companion object {
+        val wifi = ObdDevice("192.168.0.10", "Adapter samochodowy", link = ObdLink.WIFI)
+    }
+}
+data class ObdConnectionInfo(val adapter: String, val protocol: String, val supportedPids: Set<Int>)
 enum class DtcKind(val mode: Int) { CONFIRMED(0x03), PENDING(0x07), PERMANENT(0x0A) }
 enum class DtcReadStatus { SUCCESS, NO_DATA, UNSUPPORTED }
 data class DtcResult(val kind: DtcKind, val status: DtcReadStatus, val codes: List<String>)
@@ -42,8 +54,7 @@ interface ObdSession {
     suspend fun scan(): ObdScan
     fun close()
 }
-fun interface ObdSessionFactory { fun create(device: ObdDevice?): ObdSession }
-/** Cold flow: skanuje BLE dopóki jest zbierany; emituje narastającą, posortowaną listę. */
+fun interface ObdSessionFactory { fun create(device: ObdDevice): ObdSession }
 fun interface ObdDeviceScanner { fun scan(): kotlinx.coroutines.flow.Flow<List<ObdDevice>> }
 interface ObdReportRepository {
     suspend fun getReports(carId: String): List<ObdReport>

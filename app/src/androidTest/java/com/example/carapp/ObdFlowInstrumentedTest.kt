@@ -15,7 +15,7 @@ import com.example.carapp.domain.model.Car
 import com.example.carapp.domain.obd.*
 import com.example.carapp.ui.theme.CarAppTheme
 import com.example.carapp.ui.vehicle.VehicleRoute
-import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.*
@@ -36,10 +36,19 @@ class ObdFlowInstrumentedTest {
     private val car = Car(id = "car-obd", brand = "Toyota", model = "Corolla", year = 2010, mileage = 85000, registration = "TEST")
     @After fun cleanup() { context.deleteSharedPreferences(name) }
 
-    @Test fun demoCanScanSaveAndReopenReportWithoutBluetoothPermission() {
+    @Test fun oneButtonConnectsAndOpensRealReportFlow() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            automation.grantRuntimePermission(context.packageName, android.Manifest.permission.BLUETOOTH_SCAN)
+            automation.grantRuntimePermission(context.packageName, android.Manifest.permission.BLUETOOTH_CONNECT)
+        } else automation.grantRuntimePermission(context.packageName, android.Manifest.permission.ACCESS_FINE_LOCATION)
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+                context.packageName, android.Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
         runBlocking { cars.addCar(car) }
-        val dependencies = ObdDependencies(ObdDeviceScanner { emptyFlow() },
-            ObdSessionFactory { Elm327Session(DemoElmTransport(), "Demo ELM327", demo = true) }, reports)
+        val dependencies = ObdDependencies(ObdDeviceScanner { flowOf(listOf(ObdDevice.wifi)) },
+            ObdSessionFactory { Elm327Session(TestElmTransport(), it.name) }, reports)
         compose.setContent {
             CarAppTheme { Surface(Modifier.fillMaxSize()) {
                 VehicleRoute(car, LocalServiceRepository(storage), cars, LocalReminderRepository(storage),
@@ -47,8 +56,11 @@ class ObdFlowInstrumentedTest {
             } }
         }
         scrollTo("Diagnostyka OBD-II").performClick()
-        scrollTo("Wypróbuj dane demonstracyjne").performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("Tryb demonstracyjny").fetchSemanticsNodes().isNotEmpty() }
+        listOf("BLE", "BT 3.0", "Wi-Fi", "192.168.0.10", "35000").forEach {
+            compose.onNodeWithText(it).assertDoesNotExist()
+        }
+        scrollTo("Połącz z autem").performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Połączono ze sterownikiem").fetchSemanticsNodes().isNotEmpty() }
         scrollTo("Obroty silnika").assertIsDisplayed()
         compose.waitUntil(5000) { compose.onAllNodesWithText("83").fetchSemanticsNodes().isNotEmpty() }
         capture("obd-live")
@@ -59,9 +71,11 @@ class ObdFlowInstrumentedTest {
         scrollTo("Zapisz raport przy pojeździe").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("Raport zapisany").fetchSemanticsNodes().isNotEmpty() }
         val persisted = runBlocking { reports.getReports(car.id).single() }
-        assertTrue(persisted.demo)
+        assertFalse(persisted.demo)
         assertEquals(listOf("P0133", "P0300"), persisted.scan.results.first().codes)
         assertTrue(persisted.scan.readings.isNotEmpty())
+        compose.onNodeWithContentDescription("Wróć: Dane na żywo").performClick()
+        compose.onNodeWithText("Połączono ze sterownikiem").assertExists()
         compose.onNodeWithContentDescription("Powrót do pojazdu").performClick()
         scrollTo("Diagnostyka OBD-II").performClick()
         scrollTo("Raporty").performClick()

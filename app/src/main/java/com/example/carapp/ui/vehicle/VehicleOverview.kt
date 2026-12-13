@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.carapp.domain.model.*
 import com.example.carapp.ui.components.*
@@ -25,30 +26,21 @@ internal fun LazyListScope.vehicleOverview(car: Car, service: VehicleServiceStat
         BoxWithConstraints {
             val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f
             Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(car.brand, style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.height(6.dp))
-                            Text(car.model, style = MaterialTheme.typography.headlineMedium)
+                            Text(car.model, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(6.dp))
                             val fuelInfo = if (car.fuelSources.isNotEmpty()) " · ${car.fuelSources.displaySummary()}" else ""
-                            Text("Rok produkcji ${car.year}$fuelInfo", style = MaterialTheme.typography.bodySmall)
+                            Text("${car.year}$fuelInfo", style = MaterialTheme.typography.bodyMedium)
                         }
-                        VehicleEmblem(Modifier.width(if (compact) 56.dp else 80.dp).height(80.dp))
+                        CarIllustration(Modifier.width(if (compact) 82.dp else 126.dp).height(76.dp))
                     }
-                    RegistrationPlate(car.registration)
-                }
-            }
-        }
-    }
-    item {
-        BoxWithConstraints {
-            val compact = maxWidth < 360.dp || LocalDensity.current.fontScale > 1.15f
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                shape = RoundedCornerShape(24.dp)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (car.registration.isNotBlank()) RegistrationPlate(car.registration)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(CarAppIcon.MILEAGE, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
@@ -59,11 +51,11 @@ internal fun LazyListScope.vehicleOverview(car: Car, service: VehicleServiceStat
                         }
                         if (compact) IconButton(onClick = onMileage) {
                             AppIcon(CarAppIcon.EDIT, "Aktualizuj przebieg", tint = MaterialTheme.colorScheme.primary)
-                        } else TextButton(onClick = onMileage) { Text("Aktualizuj") }
+                        } else FilledTonalButton(onClick = onMileage, colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.primary)) { Text("Aktualizuj") }
                     }
-                    Text(car.mileageDateLabel(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (car.hasStaleMileage(today)) Text("Odczyt wymaga potwierdzenia", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (car.hasStaleMileage(today)) "Potwierdź aktualny przebieg" else car.mileageDateLabel(),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -82,7 +74,7 @@ internal fun LazyListScope.vehicleOverview(car: Car, service: VehicleServiceStat
     item {
         Card(onClick = onCosts, shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(CarAppIcon.COSTS, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -101,7 +93,7 @@ internal fun LazyListScope.vehicleOverview(car: Car, service: VehicleServiceStat
     item {
         Card(onClick = onObd, shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-            Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(CarAppIcon.MILEAGE, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -125,7 +117,7 @@ private fun OverviewShortcut(icon: CarAppIcon, title: String, subtitle: String, 
                              modifier: Modifier = Modifier, urgent: Boolean = false) {
     Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             AppIcon(icon, tint = if (urgent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(subtitle, style = MaterialTheme.typography.bodySmall,

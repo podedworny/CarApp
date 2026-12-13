@@ -7,7 +7,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -19,37 +20,40 @@ private enum class ObdTab(val title: String) { LIVE("Dane na żywo"), SCAN("Skan
 
 @Composable
 fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -> Unit,
-    onStopDeviceScan: () -> Unit, onConnect: (ObdDevice) -> Unit, onDemo: () -> Unit, onDisconnect: () -> Unit,
+    onStopDeviceScan: () -> Unit, onConnect: (ObdDevice) -> Unit, onDisconnect: () -> Unit,
     onScan: () -> Unit, onSave: () -> Unit, onReloadReports: () -> Unit,
     onAppSettings: () -> Unit, onShare: (ObdReport) -> Unit, modifier: Modifier = Modifier) {
-    var tabName by rememberSaveable(car.id) { mutableStateOf(ObdTab.LIVE.name) }
-    val tab = ObdTab.valueOf(tabName)
+    val history = rememberTabHistory(car.id, ObdTab.LIVE)
+    val tab = history.current
+    val lists = ObdTab.entries.associateWith { rememberLazyListState() }
+    val back = { history.back(onBack) }
+    BackHandler(onBack = back)
     val connected = state.connection == ObdConnectionState.CONNECTED
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { AppIcon(CarAppIcon.BACK, "Powrót do pojazdu") }
+            IconButton(onClick = back) {
+                AppIcon(CarAppIcon.BACK, history.previous?.let { "Wróć: ${it.title}" } ?: "Powrót do pojazdu")
+            }
             Column {
                 Text("Diagnostyka OBD-II", style = MaterialTheme.typography.titleMedium)
                 Text("${car.brand} ${car.model}", style = MaterialTheme.typography.bodySmall)
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = lists.getValue(tab), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 ObdConnectionCard(state, historyOnly = tab == ObdTab.REPORTS, onScanDevices,
-                    onStopDeviceScan, onConnect, onDemo, onDisconnect, onAppSettings)
+                    onStopDeviceScan, onConnect, onDisconnect, onAppSettings)
             }
-            state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
             item {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ObdTab.entries.forEach { destination ->
-                        FilterChip(selected = destination == tab, onClick = { tabName = destination.name }, label = { Text(destination.title) })
+                        FilterChip(selected = destination == tab, onClick = { history.select(destination) }, label = { Text(destination.title) })
                     }
                 }
             }
             when (tab) {
                 ObdTab.LIVE -> {
-                    if (!connected) item { Text("Połącz adapter lub uruchom demo, aby zobaczyć odczyty na żywo.") }
-                    else {
+                    if (connected) {
                         val supported = ObdPid.entries.filter { it.code in state.info!!.supportedPids }
                         if (supported.isEmpty()) item { Text("Sterownik nie udostępnia parametrów obsługiwanych przez ten panel.") }
                         supported.chunked(2).forEach { row -> item {
@@ -61,7 +65,7 @@ fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -
                         } }
                         item {
                             Text("Wykresy pokazują ostatnie 30 odczytów. Parametry są odczytywane kolejno, nie jednocześnie.", style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = { tabName = ObdTab.SCAN.name; onScan() }, enabled = !state.scanning && !state.saving) { Text("Skanuj kody błędów") }
+                            Button(onClick = { history.select(ObdTab.SCAN); onScan() }, enabled = !state.scanning && !state.saving) { Text("Skanuj kody błędów") }
                         }
                     }
                 }
@@ -81,14 +85,13 @@ fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -
                                 Text(when { state.saving -> "Zapisywanie…"; state.savedReportId == report.id -> "Raport zapisany"; else -> "Zapisz raport przy pojeździe" })
                             }
                             state.reportError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            TextButton(onClick = { tabName = ObdTab.REPORTS.name }) { Text("Zobacz zapisane raporty") }
+                            TextButton(onClick = { history.select(ObdTab.REPORTS) }) { Text("Zobacz zapisane raporty") }
                         }
                     }
                 }
                 ObdTab.REPORTS -> {
                     item {
                         Text("Historia diagnostyki", style = MaterialTheme.typography.titleLarge)
-                        Text("Raporty zapisane dla tego samochodu.", style = MaterialTheme.typography.bodySmall)
                         state.reportError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         TextButton(onClick = onReloadReports, enabled = !state.saving) { Text("Odśwież raporty") }
                     }

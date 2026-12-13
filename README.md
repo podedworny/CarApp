@@ -15,7 +15,7 @@ Kotlin + Jetpack Compose
 
 Działają: garaż i dodawanie aut, ekran pojazdu, usuwanie z dwoma potwierdzeniami, historia serwisowa z kosztami oraz przypomnienia według daty i przebiegu. Przebieg można aktualizować z ekranu samochodu. Dane są zapisywane lokalnie.
 
-W zakładce **Terminy** można włączyć powiadomienia Androida. Telefon przypomina w ciągu ostatnich siedmiu dni przed datą, a potem po osiągnięciu terminu lub zapisanego przebiegu. Oznaczenie zadania jako wykonanego usuwa jego powiadomienie.
+W zakładce **Terminy** można włączyć powiadomienia Androida. Przycisk **Wyślij powiadomienie testowe** pozwala od razu sprawdzić dostarczanie. Aplikacja przypomina w ostatnim tygodniu, dzień przed terminem oraz po osiągnięciu daty lub zapisanego przebiegu. Android ustala godzinę sprawdzania terminów w tle. Oznaczenie zadania jako wykonanego usuwa jego powiadomienie.
 
 W zakładce **Serwis** do każdego zapisanego wpisu można dodać kilka zdjęć faktur i paragonów. Aplikacja przechowuje własne kopie zdjęć i usuwa je razem z samochodem.
 
@@ -23,13 +23,15 @@ W zakładce **Serwis** do każdego zapisanego wpisu można dodać kilka zdjęć 
 
 W ekranie pojazdu wybierz **Diagnostyka OBD-II**. Moduł ma trzy sekcje: dane na żywo, skan błędów i raporty.
 
-- Podłącz adapter ELM327 Bluetooth LE do gniazda OBD-II i włącz zapłon; nie paruj go w systemowych ustawieniach Bluetooth. W aplikacji wybierz **Wyszukaj adapter OBD-II**, nadaj uprawnienie urządzeń w pobliżu (Android 12+) lub lokalizacji przy włączonej lokalizacji (Android 11 i starsze), a potem wybierz adapter z listy. Ta wersja obsługuje BLE (GATT), bez Bluetooth Classic / SPP i Wi-Fi.
+Podłącz adapter do auta, włącz zapłon i naciśnij **Połącz z autem**. Jeśli Android poprosi o dostęp do urządzeń lub o parowanie, potwierdź komunikat. Aplikacja sama wyszukuje adapter i dobiera sposób połączenia. Jeśli znajdzie kilka pasujących urządzeń, wybierz swój adapter z listy.
+
+Jeśli adapter tworzy własną sieć, połącz z nią telefon. Po powrocie z ustawień otwartych przyciskiem **Połącz z siecią adaptera** aplikacja ponowi próbę.
+
 - Po połączeniu aplikacja pyta sterownik o obsługiwane parametry i pokazuje dostępne odczyty: RPM, prędkość, temperaturę płynu i dolotu, obciążenie, przepustnicę, przepływ powietrza i napięcie sterownika. Małe wykresy obejmują ostatnie 30 próbek danej sesji.
 - Skan odczytuje kody zapisane, oczekujące i trwałe. Brak danych i nieobsługiwany tryb są odróżniane od potwierdzonej pustej listy kodów. Moduł nie kasuje błędów ani nie programuje sterowników.
 - Wynik można zapisać przy pojeździe i udostępnić jako tekst. Parametry w raporcie są odczytami z sesji skanowania, a nie danymi freeze frame z chwili wystąpienia usterki. Usunięcie auta usuwa też jego raporty.
-- **Wypróbuj dane demonstracyjne** działa bez adaptera i uprawnień Bluetooth. Symulowane odczyty i raporty są wyraźnie oznaczone jako DEMO; nie opisują stanu auta.
 
-Odczyt działa na pierwszym planie. Opuszczenie diagnostyki lub przejście aplikacji do tła rozłącza adapter. Funkcje przetestowano parserami, testami jednostkowymi i demonstracyjnym przepływem w emulatorze. Test fizycznego połączenia z adapterem i autem pozostaje do wykonania.
+Odczyt działa na pierwszym planie. Opuszczenie diagnostyki lub przejście aplikacji do tła rozłącza adapter. Funkcje przetestowano parserami, testami jednostkowymi i testowym adapterem w emulatorze. Test fizycznego połączenia z adapterem i autem pozostaje do wykonania.
 
 ## Funkcjonalności
 

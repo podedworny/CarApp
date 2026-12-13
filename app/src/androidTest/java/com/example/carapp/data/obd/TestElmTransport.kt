@@ -4,7 +4,7 @@ import com.example.carapp.domain.obd.ObdTransport
 import kotlinx.coroutines.delay
 
 /** Explicitly synthetic data. Never used as a fallback when a real connection fails. */
-class DemoElmTransport : ObdTransport {
+class TestElmTransport : ObdTransport {
     private var connected = false
     private var tick = 0
     override suspend fun connect() { delay(200); connected = true }
@@ -12,9 +12,9 @@ class DemoElmTransport : ObdTransport {
         check(connected)
         delay(50)
         return when (command) {
-            "ATZ" -> "ELM327 DEMO"
+            "ATZ" -> "ELM327 TEST"
             "ATDPN" -> "A6"
-            "ATDP" -> "DEMO · ISO 15765-4 CAN"
+            "ATDP" -> "TEST · ISO 15765-4 CAN"
             "0100" -> "SEARCHING...\r41 00 18 1B 80 01"
             "0120" -> "41 20 00 00 00 01"
             "0140" -> "41 40 40 00 00 00"

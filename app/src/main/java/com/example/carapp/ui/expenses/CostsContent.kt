@@ -33,8 +33,8 @@ fun LazyListScope.vehicleCosts(
     val expenseReady = !expenseState.loading && !expenseState.loadError
     val serviceKnown = serviceState.entries.filter { it.costMinor != null }
     val serviceUnknown = serviceState.entries.size - serviceKnown.size
-    val serviceSum = if (serviceReady) serviceKnown.sumOf { it.costMinor!! } else 0L
-    val expenseSum = if (expenseReady) expenseState.entries.sumOf { it.costMinor } else 0L
+    val serviceSum = serviceKnown.sumOf { it.costMinor ?: 0L }
+    val expenseSum = expenseState.entries.sumOf { it.costMinor }
 
     item {
         Card(
@@ -44,7 +44,11 @@ fun LazyListScope.vehicleCosts(
             Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Łączne koszty pojazdu", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = if (serviceState.loading && expenseState.loading) "Wczytywanie…" else formatCost(serviceSum + expenseSum),
+                    text = when {
+                        serviceState.loadError || expenseState.loadError -> "—"
+                        serviceState.loading || expenseState.loading -> "Wczytywanie…"
+                        else -> formatCost(serviceSum + expenseSum)
+                    },
                     style = MaterialTheme.typography.headlineLarge
                 )
                 val servicePart = when {
@@ -103,7 +107,7 @@ fun LazyListScope.vehicleCosts(
                     item(key = "service-cat:${type.name}") {
                         CategoryCostCard(
                             title = type.displayName(),
-                            sumMinor = group.sumOf { it.costMinor!! },
+                            sumMinor = group.sumOf { it.costMinor ?: 0L },
                             count = group.size,
                             onClick = { onOpenServiceCategory(type) }
                         )

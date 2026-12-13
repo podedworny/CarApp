@@ -19,10 +19,14 @@ class AppContainer(context: Context) {
     private val storage = LocalGarageStorage(context)
     val carRepository: CarRepository = LocalCarRepository(storage)
     val reminderRepository: ReminderRepository = LocalReminderRepository(storage)
-    val obd = ObdDependencies(BleObdScanner(context),
+    val obd = ObdDependencies(AdapterScanner(context),
         ObdSessionFactory { device ->
-            if (device == null) Elm327Session(DemoElmTransport(), "Demo ELM327", demo = true)
-            else Elm327Session(BleElmTransport(context, device.address), device.name)
+            val transport = when (device.link) {
+                ObdLink.BLE -> BleElmTransport(context, device.address)
+                ObdLink.CLASSIC -> classicTransport(context, device.address)
+                ObdLink.WIFI -> wifiTransport(context, device.address)
+            }
+            Elm327Session(transport, device.name)
         }, LocalObdReportRepository(storage))
     val photos = com.example.carapp.data.ServicePhotos(context.applicationContext, storage)
     val serviceRepository: ServiceRepository = LocalServiceRepository(storage)

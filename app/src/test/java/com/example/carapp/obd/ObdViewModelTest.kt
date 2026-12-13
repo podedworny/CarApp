@@ -17,18 +17,18 @@ class ObdViewModelTest {
     @Before fun setUp() { Dispatchers.setMain(dispatcher) }
     @After fun tearDown() { Dispatchers.resetMain() }
 
-    @Test fun `demo scan stays labelled synthetic when saved and repeated save is ignored`() = runTest(dispatcher) {
+    @Test fun `scan saves a real report and repeated save is ignored`() = runTest(dispatcher) {
         val repo = Reports()
         val session = Session()
         val model = model(repo, session)
         runCurrent()
-        model.connect(null); runCurrent()
+        model.connect(ObdDevice("AA", "Test")); runCurrent()
         assertEquals(ObdConnectionState.CONNECTED, model.state.value.connection)
         model.scan(); model.scan(); runCurrent()
         model.saveReport(); model.saveReport(); runCurrent()
         val saved = repo.items.single()
         assertEquals("car-a", saved.carId)
-        assertTrue(saved.demo)
+        assertFalse(saved.demo)
         assertEquals(saved.id, model.state.value.savedReportId)
         assertEquals(1, repo.saveCalls)
         model.disconnect(); runCurrent()
@@ -38,7 +38,7 @@ class ObdViewModelTest {
     @Test fun `failed report save keeps the scan and stable identity for retry`() = runTest(dispatcher) {
         val repo = Reports().apply { fail = true }
         val model = model(repo, Session())
-        runCurrent(); model.connect(null); runCurrent(); model.scan(); runCurrent()
+        runCurrent(); model.connect(ObdDevice("AA", "Test")); runCurrent(); model.scan(); runCurrent()
         val id = model.state.value.currentReport!!.id
         model.saveReport(); runCurrent()
         assertNotNull(model.state.value.reportError)
@@ -51,7 +51,7 @@ class ObdViewModelTest {
     @Test fun `connection timeout resets state and closes session`() = runTest(dispatcher) {
         val session = Session().apply { connectDelay = 60000 }
         val model = model(Reports(), session)
-        runCurrent(); model.connect(null); runCurrent()
+        runCurrent(); model.connect(ObdDevice("AA", "Test")); runCurrent()
         assertEquals(ObdConnectionState.CONNECTING, model.state.value.connection)
         advanceTimeBy(45001); runCurrent()
         assertEquals(ObdConnectionState.DISCONNECTED, model.state.value.connection)
@@ -61,7 +61,7 @@ class ObdViewModelTest {
     @Test fun `leaving during connection prevents a late connected state`() = runTest(dispatcher) {
         val session = Session().apply { connectDelay = 5000 }
         val model = model(Reports(), session)
-        runCurrent(); model.connect(null); runCurrent(); model.disconnect()
+        runCurrent(); model.connect(ObdDevice("AA", "Test")); runCurrent(); model.disconnect()
         advanceTimeBy(6000); runCurrent()
         assertEquals(ObdConnectionState.DISCONNECTED, model.state.value.connection)
         assertTrue(session.closed)
@@ -69,7 +69,7 @@ class ObdViewModelTest {
     @Test fun `poll failure does not leave the UI showing an active connection`() = runTest(dispatcher) {
         val session = Session().apply { failPoll = true }
         val model = model(Reports(), session)
-        runCurrent(); model.connect(null); runCurrent()
+        runCurrent(); model.connect(ObdDevice("AA", "Test")); runCurrent()
         assertEquals(ObdConnectionState.DISCONNECTED, model.state.value.connection)
         assertNotNull(model.state.value.error)
         assertTrue(session.closed)
@@ -88,8 +88,8 @@ class ObdViewModelTest {
         assertEquals("OBDII", model.state.value.devices.single().name)
         advanceTimeBy(ObdViewModel.DEVICE_SCAN_MILLIS + 1); runCurrent()
         assertFalse(model.state.value.deviceScanning)
-        assertTrue(model.state.value.devicesSearched)
-        assertEquals(1, model.state.value.devices.size)
+        assertEquals(ObdConnectionState.CONNECTED, model.state.value.connection)
+        model.disconnect()
     }
     @Test fun `connecting stops active device scan`() = runTest(dispatcher) {
         var stopped = false
@@ -105,7 +105,7 @@ class ObdViewModelTest {
         })
         runCurrent()
         model.startDeviceScan(); runCurrent()
-        model.connect(null); runCurrent()
+        model.connect(ObdDevice("AA", "Test")); runCurrent()
         assertTrue(stopped)
         assertFalse(model.state.value.deviceScanning)
         assertEquals(ObdConnectionState.CONNECTED, model.state.value.connection)
@@ -135,6 +135,32 @@ class ObdViewModelTest {
         assertTrue(model.state.value.deviceScanning)
         model.stopDeviceScan(); runCurrent()
     }
+    @Test fun `dual adapter falls back automatically and ignores nearby headphones`() = runTest(dispatcher) {
+        val attempts = mutableListOf<ObdLink>()
+        val devices = listOf(ObdDevice("AA", "Android-Vlink", link = ObdLink.CLASSIC),
+            ObdDevice("BB", "IOS-Vlink"), ObdDevice("CC", "Headphones"))
+        val vm = ObdViewModel("car", ObdDependencies(ObdDeviceScanner { flow { emit(devices) } },
+            ObdSessionFactory { device ->
+                attempts += device.link
+                Session().apply { connectDelay = if (device.link == ObdLink.CLASSIC) 60000 else 0 }
+            }, Reports()))
+        vm.startDeviceScan()
+        advanceTimeBy(45001)
+        assertEquals(listOf(ObdLink.CLASSIC, ObdLink.BLE), attempts)
+        assertEquals(ObdConnectionState.CONNECTED, vm.state.value.connection)
+        vm.disconnect()
+    }
+
+    @Test fun `two different adapters require a choice`() = runTest(dispatcher) {
+        val vm = model(Reports(), Session(), ObdDeviceScanner {
+            flow { emit(listOf(ObdDevice("AA", "OBDII"), ObdDevice("BB", "Vgate"))) }
+        })
+        vm.startDeviceScan()
+        runCurrent()
+        assertEquals(2, vm.state.value.devices.size)
+        assertEquals(ObdConnectionState.DISCONNECTED, vm.state.value.connection)
+    }
+
     private fun model(
         repo: Reports,
         session: Session,
@@ -147,7 +173,7 @@ class ObdViewModelTest {
         var failPoll = false
         override suspend fun connect(): ObdConnectionInfo {
             delay(connectDelay)
-            return ObdConnectionInfo("Demo", "CAN", setOf(12), true)
+            return ObdConnectionInfo("Test", "CAN", setOf(12))
         }
         override suspend fun readLive(): List<ObdReading> {
             check(!failPoll)

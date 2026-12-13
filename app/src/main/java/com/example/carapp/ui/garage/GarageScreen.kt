@@ -22,12 +22,8 @@ fun GarageScreen(cars: List<Car>, loaded: Boolean, loadError: Boolean,
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("CARAPP", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Mój garaż", style = MaterialTheme.typography.headlineLarge)
-                }
-                FilledTonalButton(onClick = onAdd, enabled = loaded && !loadError,
+                Text("Mój garaż", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                if (cars.isNotEmpty()) FilledTonalButton(onClick = onAdd, enabled = loaded && !loadError,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
                     AppIcon(CarAppIcon.ADD, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     Spacer(Modifier.width(6.dp))
@@ -59,10 +55,6 @@ fun GarageScreen(cars: List<Car>, loaded: Boolean, loadError: Boolean,
                 }
             }
             else -> {
-                item {
-                    Text("Twoje samochody · ${cars.size}", style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
                 items(cars, key = { it.id }) { car ->
                     CarCard(car, onDelete = { onDelete(car.id) }, onOpen = { onOpen(car.id) })
                 }

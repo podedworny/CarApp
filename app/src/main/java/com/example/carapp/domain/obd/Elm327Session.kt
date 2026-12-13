@@ -5,7 +5,7 @@ import kotlinx.coroutines.sync.withLock
 
 /** Read-only diagnostics. No DTC clearing, ECU writes, coding or service reset commands. */
 class Elm327Session(private val transport: ObdTransport, private val adapter: String,
-                    private val demo: Boolean = false, private val now: () -> Long = System::currentTimeMillis) : ObdSession {
+                    private val now: () -> Long = System::currentTimeMillis) : ObdSession {
     private val commands = Mutex()
     private var info: ObdConnectionInfo? = null
     private var canProtocol = false
@@ -31,7 +31,7 @@ class Elm327Session(private val transport: ObdTransport, private val adapter: St
             check(protocolNumber in 1..9) { "Nie udało się ustalić protokołu OBD-II." }
             canProtocol = protocolNumber in 6..9
             val protocol = transport.command("ATDP").replace(">", "").trim()
-            ObdConnectionInfo(adapter, protocol, supported, demo).also { info = it }
+            ObdConnectionInfo(adapter, protocol, supported).also { info = it }
         } catch (error: Exception) { close(); throw error }
     }
 

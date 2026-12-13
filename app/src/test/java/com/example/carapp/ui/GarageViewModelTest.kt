@@ -243,6 +243,26 @@ class GarageViewModelTest {
         assertEquals(85000, updated.mileage)
     }
 
+    @Test fun `restored edit keeps fields that were never changed`() = runTest(dispatcher) {
+        val repository = FakeCarRepository()
+        val handle = SavedStateHandle()
+        val vm = GarageViewModel(repository, handle, 2026)
+        advanceUntilIdle()
+        vm.openAddCar()
+        fillForm(vm)
+        vm.saveCar()
+        advanceUntilIdle()
+        val saved = repository.cars.single()
+        vm.openEditCar(saved.id)
+        vm.changeField(CarField.REGISTRATION, "WA 12345")
+        val restored = GarageViewModel(repository, handle, 2026)
+        advanceUntilIdle()
+        assertEquals(saved.brand, restored.form.value.brand)
+        assertEquals(saved.model, restored.form.value.model)
+        assertEquals(saved.year.toString(), restored.form.value.year)
+        assertEquals("WA 12345", restored.form.value.registration)
+    }
+
     private fun fillForm(vm: GarageViewModel) {
         vm.changeField(CarField.BRAND, " Toyota ")
         vm.changeField(CarField.MODEL, "Corolla")

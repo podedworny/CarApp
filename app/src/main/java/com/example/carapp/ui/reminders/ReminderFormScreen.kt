@@ -79,7 +79,7 @@ fun ReminderFormScreen(car: Car, state: ReminderFormState, onBack: () -> Unit,
         state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
         item {
             NotificationSetting()
-            Text("Telefon przypomni do 7 dni przed terminem i po osiągnięciu daty lub zapisanego przebiegu.",
+            Text("Telefon przypomni w ostatnim tygodniu, dzień przed terminem i w dniu terminu. Próg kilometrów sprawdzamy po zapisaniu licznika.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = onSave, enabled = !state.saving, modifier = Modifier.fillMaxWidth()) {
                 Text(if (state.saving) "Zapisywanie…" else "Zapisz przypomnienie")

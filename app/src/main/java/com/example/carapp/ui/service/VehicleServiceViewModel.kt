@@ -117,11 +117,11 @@ class VehicleServiceViewModel(
         if (!_state.value.form.saving) updateForm(_state.value.form.copy(dateMillis = dateMillis, saveError = null))
     }
 
-    fun save(currentMileage: Int = car.mileage) {
+    fun save(currentMileage: Int = car.mileage, productionYear: Int = car.year) {
         val input = _state.value.form
         if (!input.visible || input.saving || _state.value.loading || _state.value.loadError) return
         updateForm(input.copy(submitted = true, saveError = null))
-        val errors = validateService(input.title, input.dateMillis, input.mileage, input.cost, car.year, today())
+        val errors = validateService(input.title, input.dateMillis, input.mileage, input.cost, productionYear, today())
         if (!errors.isValid) return
         val id = input.editingEntryId
             ?: savedState.get<String>("entryId")

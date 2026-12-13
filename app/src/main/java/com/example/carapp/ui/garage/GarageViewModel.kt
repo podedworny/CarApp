@@ -99,6 +99,11 @@ class GarageViewModel(
         if (_deletion.value != null || _form.value.saving) return
         val car = _garage.value.cars.firstOrNull { it.id == carId } ?: return
         savedState["editingCarId"] = carId
+        savedState["brand"] = car.brand
+        savedState["model"] = car.model
+        savedState["year"] = car.year.toString()
+        savedState["mileage"] = car.mileage.toString()
+        savedState["registration"] = car.registration
         savedState["fuelSources"] = encodeFuelSources(car.fuelSources)
         _form.value = AddCarState(
             brand = car.brand, model = car.model, year = car.year.toString(),

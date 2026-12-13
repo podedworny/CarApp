@@ -118,11 +118,11 @@ class VehicleExpenseViewModel(
         if (!_state.value.form.saving) updateForm(_state.value.form.copy(dateMillis = dateMillis, saveError = null))
     }
 
-    fun save() {
+    fun save(productionYear: Int = car.year) {
         val input = _state.value.form
         if (!input.visible || input.saving || _state.value.loading || _state.value.loadError) return
         updateForm(input.copy(submitted = true, saveError = null))
-        val errors = validateExpense(input.title, input.dateMillis, input.cost, car.year, today())
+        val errors = validateExpense(input.title, input.dateMillis, input.cost, productionYear, today())
         val costMinor = parseCostMinor(input.cost)
         if (!errors.isValid || costMinor == null) return
         val id = input.editingEntryId

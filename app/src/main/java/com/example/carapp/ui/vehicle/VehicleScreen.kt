@@ -1,10 +1,11 @@
 package com.example.carapp.ui.vehicle
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,17 +40,26 @@ fun VehicleScreen(car: Car, onBack: () -> Unit, onDelete: () -> Unit, modifier: 
     onOpenExpenseCategory: (ExpenseType) -> Unit = {},
     reminderState: ReminderState = ReminderState(loading = false), todayMillis: Long = ServiceDates.todayMillis(),
     onAddReminder: () -> Unit = {}, onRetryReminders: () -> Unit = {},
-    onCompleteReminder: (String) -> Unit = {}, onMileage: () -> Unit = {}, onEdit: () -> Unit = {}, onObd: () -> Unit = {}) {
-    var sectionName by rememberSaveable(car.id) { mutableStateOf(VehicleSection.OVERVIEW.name) }
-    var menuOpen by rememberSaveable(car.id) { mutableStateOf(false) }
-    val section = VehicleSection.valueOf(sectionName)
+    onCompleteReminder: (String) -> Unit = {}, onMileage: () -> Unit = {}, onEdit: () -> Unit = {}, onObd: () -> Unit = {},
+    active: Boolean = true) {
+    val history = rememberTabHistory(car.id, VehicleSection.OVERVIEW)
+    val section = history.current
+    val lists = rememberSaveableStateHolder()
+    var menuOpen by remember { mutableStateOf(false) }
+    val back = { history.back(onBack) }
+    BackHandler(enabled = active && !menuOpen, onBack = back)
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { AppIcon(CarAppIcon.BACK, "Powrót do garażu") }
-            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                Text(car.brand, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(car.model, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            IconButton(onClick = back) {
+                AppIcon(CarAppIcon.BACK, history.previous?.let { "Wróć: ${it.title}" } ?: "Powrót do garażu")
             }
+            Text(
+                if (section == VehicleSection.OVERVIEW) "Mój samochód" else "${car.brand} ${car.model}",
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Box {
                 IconButton(onClick = { menuOpen = true }) { AppIcon(CarAppIcon.MORE, "Akcje pojazdu") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -61,15 +71,15 @@ fun VehicleScreen(car: Car, onBack: () -> Unit, onDelete: () -> Unit, modifier: 
                 }
             }
         }
-        key(sectionName) {
+        lists.SaveableStateProvider(section.name) {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (section) {
                     VehicleSection.OVERVIEW -> vehicleOverview(car, serviceState, reminderState, expenseState, todayMillis, onMileage,
-                        onService = { sectionName = VehicleSection.SERVICE.name },
-                        onReminders = { sectionName = VehicleSection.REMINDERS.name },
-                        onCosts = { sectionName = VehicleSection.COSTS.name },
-                        onAddService = { sectionName = VehicleSection.SERVICE.name; onAddService() }, onRetryService = onRetryService, onObd = onObd)
+                        onService = { history.select(VehicleSection.SERVICE) },
+                        onReminders = { history.select(VehicleSection.REMINDERS) },
+                        onCosts = { history.select(VehicleSection.COSTS) },
+                        onAddService = onAddService, onRetryService = onRetryService, onObd = onObd)
                     VehicleSection.SERVICE -> serviceHistory(serviceState, onAddService, onRetryService, onEditService, onDeleteService)
                     VehicleSection.COSTS -> vehicleCosts(
                         serviceState = serviceState,
@@ -89,7 +99,7 @@ fun VehicleScreen(car: Car, onBack: () -> Unit, onDelete: () -> Unit, modifier: 
         NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
             windowInsets = WindowInsets(0, 0, 0, 0), tonalElevation = 0.dp) {
             VehicleSection.entries.forEach { destination ->
-                NavigationBarItem(selected = section == destination, onClick = { sectionName = destination.name },
+                NavigationBarItem(selected = section == destination, onClick = { history.select(destination) },
                     icon = { AppIcon(destination.icon, tint = if (section == destination) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
                     label = { Text(destination.title, style = MaterialTheme.typography.labelSmall, maxLines = 2) })
             }

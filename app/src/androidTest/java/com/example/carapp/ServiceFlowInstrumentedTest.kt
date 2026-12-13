@@ -144,6 +144,15 @@ class ServiceFlowInstrumentedTest {
         scrollTo("Łączne koszty pojazdu").assertIsDisplayed()
         compose.onAllNodesWithText(formatCost(45035)).onFirst().assertIsDisplayed()
         val persisted = runBlocking { services.getEntries(car.id).single() }
+        scrollTo("Wymiana / serwis").performClick()
+        scrollTo("+ Dodaj wpis serwisowy").performClick()
+        compose.onNodeWithText("Co zostało zrobione? *").assertExists()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithContentDescription("Wróć do kosztów").assertIsDisplayed()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Koszty").assertIsSelected()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Serwis").assertIsSelected()
         assertEquals(45035L, persisted.costMinor)
         assertEquals(car.id, persisted.carId)
     }

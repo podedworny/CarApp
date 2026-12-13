@@ -62,9 +62,28 @@ class VehicleLayoutInstrumentedTest {
         assertTrue(updating)
         compose.onNodeWithText("Serwis").performClick()
         compose.onNodeWithText("Historia serwisowa").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Powrót do garażu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć: Przegląd").assertIsDisplayed()
         compose.onNodeWithText("Koszty").assertIsDisplayed()
         compose.onNodeWithText("Terminy").assertIsDisplayed()
+    }
+
+    @Test fun systemAndToolbarBackFollowTheSameTrail() {
+        var exited = false
+        compose.setContent {
+            CarAppTheme { VehicleScreen(car, onBack = { exited = true }, onDelete = {}) }
+        }
+        compose.onNodeWithText("Serwis").performClick()
+        compose.onNodeWithText("Koszty").performClick()
+        compose.onNodeWithText("Terminy").performClick()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Koszty").assertIsSelected()
+        compose.onNodeWithContentDescription("Wróć: Serwis").performClick()
+        compose.onNodeWithText("Serwis").assertIsSelected()
+        androidx.test.espresso.Espresso.pressBack()
+        compose.onNodeWithText("Przegląd").assertIsSelected()
+        assertTrue(!exited)
+        compose.onNodeWithContentDescription("Powrót do garażu").performClick()
+        assertTrue(exited)
     }
 
     @Test fun darkThemeKeepsMenuAndNavigationAccessible() {
@@ -96,7 +115,7 @@ class VehicleLayoutInstrumentedTest {
         compose.onNodeWithText("Terminy").assertIsDisplayed().performClick()
         compose.onNodeWithText("Terminy serwisowe").assertIsDisplayed()
         compose.onNodeWithText("Przegląd").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Powrót do garażu").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Wróć: Przegląd").assertIsDisplayed()
     }
 
     private fun screenshot(name: String, tag: String? = null) {

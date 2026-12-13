@@ -1,0 +1,4 @@
+<resources>
+    <item name="app_icon" type="drawable">@drawable/car_launcher</item>
+    <item name="app_icon_round" type="drawable">@drawable/car_launcher</item>
+</resources>

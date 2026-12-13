@@ -25,7 +25,7 @@ fun LazyListScope.reminderContent(state: ReminderState, car: Car, today: Long,
         }
         Button(onClick = onAdd, enabled = !state.loading && !state.loadError && state.updatingId == null) { Text("+ Dodaj przypomnienie") }
         Spacer(Modifier.height(6.dp))
-        NotificationSetting()
+        NotificationSetting(showTest = true)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     when {

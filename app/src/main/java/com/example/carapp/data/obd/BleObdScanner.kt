@@ -7,18 +7,17 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import com.example.carapp.domain.obd.ObdDevice
-import com.example.carapp.domain.obd.ObdDeviceScanner
 import com.example.carapp.domain.obd.ObdDevices
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
-class BleObdScanner(context: Context) : ObdDeviceScanner {
+class BleObdScanner(context: Context) {
     private val appContext = context.applicationContext
     private val manager = appContext.getSystemService(BluetoothManager::class.java)
 
     @SuppressLint("MissingPermission") // ObdRoute requests BLUETOOTH_SCAN / ACCESS_FINE_LOCATION before scanning.
-    override fun scan(): Flow<List<ObdDevice>> = callbackFlow {
+    fun scan(): Flow<List<ObdDevice>> = callbackFlow {
         val adapter = manager?.adapter ?: throw IllegalStateException("Ten telefon nie ma Bluetooth.")
         check(adapter.isEnabled) { "Włącz Bluetooth, aby wyszukać adapter." }
         val scanner = adapter.bluetoothLeScanner ?: error("Bluetooth Low Energy jest niedostępny.")
@@ -30,10 +29,12 @@ class BleObdScanner(context: Context) : ObdDeviceScanner {
             val name = result.scanRecord?.deviceName ?: runCatching { device.name }.getOrNull()
             val advertisesKnown = result.scanRecord?.serviceUuids
                 ?.any { it.uuid in BleObdProfiles.ADVERTISED_SERVICES } == true
-            if (name.isNullOrBlank() && !advertisesKnown) return
-            val displayName = name?.takeIf { it.isNotBlank() } ?: "Adapter OBD (BLE)"
             val snapshot = synchronized(found) {
-                found[device.address] = ObdDevice(device.address, displayName, result.rssi)
+                val displayName = name?.takeIf { it.isNotBlank() }
+                    ?: found[device.address]?.name?.takeIf { it != "Urządzenie BLE" }
+                    ?: if (advertisesKnown) "Adapter OBD (BLE)" else "Urządzenie BLE"
+                found[device.address] = ObdDevice(device.address, displayName, result.rssi,
+                    advertisesObd = advertisesKnown || found[device.address]?.advertisesObd == true)
                 ObdDevices.sorted(found.values)
             }
             trySend(snapshot)

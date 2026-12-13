@@ -43,6 +43,19 @@ class ReminderNotifications(private val context: Context, private val container:
     fun enabled() = manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 ||
         manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
 
+    private fun post(tag: String, title: String, text: String) {
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        manager.notify(tag, 1, NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_calendar).setContentTitle(title)
+            .setContentText(text).setContentIntent(open).setAutoCancel(true).build())
+    }
+
+    fun sendTest() {
+        if (enabled()) post("test", "CarApp · Test powiadomień", "Tutaj pojawią się przypomnienia o Twoim aucie.")
+    }
+
     suspend fun reconcile() = mutex.withLock {
         val today = ServiceDates.todayMillis()
         val previous = delivered.all
@@ -57,7 +70,11 @@ class ReminderNotifications(private val context: Context, private val container:
                 val soon = date != null && date <= 7
                 if (!due && !soon) continue
                 val tag = "${car.id}/${reminder.id}"
-                val phase = if (due) "due" else "soon"
+                val phase = when {
+                    due -> "due"
+                    date == 1L -> "tomorrow"
+                    else -> "soon"
+                }
                 current.add(tag)
                 if (previous[tag] == phase || !enabled()) continue
                 val detail = when {
@@ -67,13 +84,7 @@ class ReminderNotifications(private val context: Context, private val container:
                     date == 1L -> "Termin przypada jutro."
                     else -> "Termin za $date dni."
                 }
-                val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
-                    .setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                manager.notify(tag, 1, NotificationCompat.Builder(context, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_calendar).setContentTitle(reminder.title)
-                    .setContentText("${car.brand} ${car.model} · $detail").setContentIntent(open)
-                    .setAutoCancel(true).build())
+                post(tag, reminder.title, "${car.brand} ${car.model} · $detail")
                 editor.putString(tag, phase)
             }
         }

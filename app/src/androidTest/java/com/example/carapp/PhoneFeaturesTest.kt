@@ -21,6 +21,15 @@ class PhoneFeaturesTest {
     private val app = instrumentation.targetContext.applicationContext as CarApplication
     private val car = Car(brand = "Test", model = "Auto", year = 2010, mileage = 100, registration = "TEST")
 
+    @Test fun launcherIconLoadsAndRenders() {
+        val icon = app.packageManager.getApplicationIcon(app.packageName)
+        if (Build.VERSION.SDK_INT >= 26) assertTrue(icon is android.graphics.drawable.AdaptiveIconDrawable)
+        val bitmap = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
+        icon.setBounds(0, 0, 192, 192)
+        icon.draw(android.graphics.Canvas(bitmap))
+        assertTrue(android.graphics.Color.green(bitmap.getPixel(96, 96)) > 200)
+    }
+
     @Test fun importedPhotoSurvivesSourceDeletionAndIsRemovedWithCar() = runBlocking {
         val container = app.container
         container.carRepository.addCar(car)
@@ -55,13 +64,22 @@ class PhoneFeaturesTest {
         val manager = app.getSystemService(NotificationManager::class.java)
         try {
             container.reminderRepository.saveReminder(reminder)
-            app.notifications.reconcile()
-            val active = manager.activeNotifications.single { it.tag == tag }
+            // Exercise the preference listener, including asynchronous Android delivery.
+            val active = kotlinx.coroutines.withTimeout(5000) {
+                while (manager.activeNotifications.none { it.tag == tag }) kotlinx.coroutines.delay(50)
+                manager.activeNotifications.single { it.tag == tag }
+            }
             assertEquals("Ubezpieczenie OC", active.notification.extras.getCharSequence("android.title"))
             assertTrue(active.notification.extras.getCharSequence("android.text").toString().contains("dzisiaj"))
             container.reminderRepository.setCompleted(car.id, reminder.id, today)
-            app.notifications.reconcile()
-            assertFalse(manager.activeNotifications.any { it.tag == tag })
+            kotlinx.coroutines.withTimeout(5000) {
+                while (manager.activeNotifications.any { it.tag == tag }) kotlinx.coroutines.delay(50)
+            }
+            app.notifications.sendTest()
+            kotlinx.coroutines.withTimeout(5000) {
+                while (manager.activeNotifications.none { it.tag == "test" }) kotlinx.coroutines.delay(50)
+            }
+            manager.cancel("test", 1)
         } finally { container.carRepository.deleteCar(car.id) }
     }
 }

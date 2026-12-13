@@ -42,9 +42,3 @@ fun AppIcon(icon: CarAppIcon, description: String? = null, modifier: Modifier = 
 fun CarIllustration(modifier: Modifier = Modifier) {
     Image(painterResource(R.drawable.car_illustration), contentDescription = null, modifier = modifier)
 }
-
-@Composable
-fun VehicleEmblem(modifier: Modifier = Modifier) {
-    Icon(painterResource(R.drawable.ic_vehicle_front), contentDescription = null,
-        modifier = modifier, tint = MaterialTheme.colorScheme.primary)
-}
