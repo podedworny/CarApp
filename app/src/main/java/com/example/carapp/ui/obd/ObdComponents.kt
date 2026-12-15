@@ -13,12 +13,18 @@ import androidx.compose.ui.unit.dp
 import com.example.carapp.domain.obd.*
 
 @Composable
-fun ObdParameterCard(pid: ObdPid, reading: ObdReading?, trace: List<Double>, modifier: Modifier = Modifier) {
+fun ObdParameterCard(pid: ObdPid, reading: ObdReading?, trace: List<Double>, refreshed: Boolean, modifier: Modifier = Modifier) {
     Card(modifier, shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(pid.label(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(reading?.formatted() ?: "—", style = MaterialTheme.typography.headlineSmall)
+            if (reading == null) {
+                Text(if (refreshed) "Brak odczytu" else "Odczytywanie…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (refreshed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                return@Column
+            }
             Text(pid.unit, style = MaterialTheme.typography.bodySmall)
             val color = MaterialTheme.colorScheme.primary
             Canvas(Modifier.fillMaxWidth().height(32.dp)) {
@@ -34,8 +40,6 @@ fun ObdParameterCard(pid: ObdPid, reading: ObdReading?, trace: List<Double>, mod
                     drawPath(path, color, style = Stroke(2.dp.toPx()))
                 }
             }
-            Text(reading?.let { "Odczyt: ${obdDate(it.capturedAt).substringAfter(' ')}" } ?: "Brak odczytu",
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

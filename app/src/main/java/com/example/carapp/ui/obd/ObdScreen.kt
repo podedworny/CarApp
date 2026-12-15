@@ -22,13 +22,15 @@ private enum class ObdTab(val title: String) { LIVE("Dane na żywo"), SCAN("Skan
 fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -> Unit,
     onStopDeviceScan: () -> Unit, onConnect: (ObdDevice) -> Unit, onDisconnect: () -> Unit,
     onScan: () -> Unit, onSave: () -> Unit, onReloadReports: () -> Unit,
-    onAppSettings: () -> Unit, onShare: (ObdReport) -> Unit, modifier: Modifier = Modifier) {
+    onAppSettings: () -> Unit, onShare: (ObdReport) -> Unit, modifier: Modifier = Modifier,
+    mileageError: String?, otherCar: Car?, onBindVin: (String) -> Unit) {
     val history = rememberTabHistory(car.id, ObdTab.LIVE)
     val tab = history.current
     val lists = ObdTab.entries.associateWith { rememberLazyListState() }
     val back = { history.back(onBack) }
     BackHandler(onBack = back)
     val connected = state.connection == ObdConnectionState.CONNECTED
+    val wrongCar = otherCar != null || (state.info?.vin != null && car.vin != null && state.info.vin != car.vin)
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back) {
@@ -54,18 +56,11 @@ fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -
             when (tab) {
                 ObdTab.LIVE -> {
                     if (connected) {
-                        val supported = ObdPid.entries.filter { it.code in state.info!!.supportedPids }
-                        if (supported.isEmpty()) item { Text("Sterownik nie udostępnia parametrów obsługiwanych przez ten panel.") }
-                        supported.chunked(2).forEach { row -> item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                row.forEach { pid -> ObdParameterCard(pid, state.readings.firstOrNull { it.pid == pid },
-                                    state.traces[pid].orEmpty(), Modifier.weight(1f)) }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        } }
                         item {
-                            Text("Wykresy pokazują ostatnie 30 odczytów. Parametry są odczytywane kolejno, nie jednocześnie.", style = MaterialTheme.typography.bodySmall)
-                            Button(onClick = { history.select(ObdTab.SCAN); onScan() }, enabled = !state.scanning && !state.saving) { Text("Skanuj kody błędów") }
+                            LiveDashboard(state, car, otherCar, onBindVin, mileageError) {
+                                history.select(ObdTab.SCAN)
+                                onScan()
+                            }
                         }
                     }
                 }
@@ -76,12 +71,15 @@ fun ObdScreen(car: Car, state: ObdState, onBack: () -> Unit, onScanDevices: () -
                         Button(onClick = onScan, enabled = connected && !state.scanning && !state.saving) {
                             Text(if (state.scanning) "Odczytywanie…" else "Skanuj kody błędów")
                         }
+                        state.scanError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                         if (state.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     state.currentReport?.let { report ->
                         item { ObdReportCard(report, onShare, expandedByDefault = true) }
                         item {
-                            Button(onClick = onSave, enabled = !state.saving && !state.reportsLoading && state.savedReportId != report.id) {
+                            if (wrongCar) Text("VIN nie pasuje do wybranego auta. Zapis raportu zablokowany.",
+                                color = MaterialTheme.colorScheme.error)
+                            Button(onClick = onSave, enabled = !wrongCar && !state.saving && !state.reportsLoading && state.savedReportId != report.id) {
                                 Text(when { state.saving -> "Zapisywanie…"; state.savedReportId == report.id -> "Raport zapisany"; else -> "Zapisz raport przy pojeździe" })
                             }
                             state.reportError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

@@ -6,6 +6,7 @@ enum class ObdConnectionState { DISCONNECTED, CONNECTING, CONNECTED }
 data class ObdState(
     val connection: ObdConnectionState = ObdConnectionState.DISCONNECTED,
     val info: ObdConnectionInfo? = null,
+    val refreshedAt: Long? = null,
     val readings: List<ObdReading> = emptyList(),
     val traces: Map<ObdPid, List<Double>> = emptyMap(),
     val devices: List<ObdDevice> = emptyList(),
@@ -13,6 +14,7 @@ data class ObdState(
     val devicesSearched: Boolean = false,
     val deviceError: String? = null,
     val error: String? = null,
+    val scanError: String? = null,
     val scanning: Boolean = false,
     val currentReport: ObdReport? = null,
     val saving: Boolean = false,

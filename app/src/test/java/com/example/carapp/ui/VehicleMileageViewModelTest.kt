@@ -71,7 +71,8 @@ class VehicleMileageViewModelTest {
         override suspend fun addCar(car: Car) = error("Unused")
         override suspend fun updateCar(car: Car) = error("Unused")
         override suspend fun deleteCar(id: String) = error("Unused")
-        override suspend fun updateMileage(id: String, mileage: Int): Car {
+        override suspend fun bindVin(id: String, vin: String): Car = error("Unexpected VIN pairing")
+        override suspend fun updateMileage(id: String, mileage: Int, expectedVin: String?): Car {
             calls++; check(!fail)
             car = car.copy(mileage = mileage)
             return car

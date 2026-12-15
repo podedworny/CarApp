@@ -54,7 +54,7 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
                  reminderRepository: ReminderRepository, expenseRepository: ExpenseRepository,
                  onBack: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier,
                  onCarUpdated: (Car) -> Unit = {}, onEdit: () -> Unit = {},
-                 obdDependencies: ObdDependencies? = null) {
+                 obdDependencies: ObdDependencies? = null, garageCars: List<Car> = emptyList()) {
     val requestNotifications = rememberNotificationRequest()
     var obdOpen by rememberSaveable(car.id) { mutableStateOf(false) }
     val serviceModel: VehicleServiceViewModel = viewModel(key = "vehicle-service:${car.id}",
@@ -71,7 +71,7 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
     val mileage by mileageModel.state.collectAsStateWithLifecycle()
     // The mileage model can predate an edit to the vehicle's other fields.
     val currentCar = mileage.updatedCar?.takeIf { it.mileage >= car.mileage }?.let {
-        car.copy(mileage = it.mileage, mileageUpdatedDateMillis = it.mileageUpdatedDateMillis)
+        car.copy(vin = it.vin ?: car.vin, mileage = it.mileage, mileageUpdatedDateMillis = it.mileageUpdatedDateMillis)
     } ?: car
     val holder = rememberSaveableStateHolder()
     var selectedCategoryKey by rememberSaveable(car.id) { mutableStateOf<String?>(null) }
@@ -131,7 +131,16 @@ fun VehicleRoute(car: Car, repository: ServiceRepository, carRepository: CarRepo
     ) { screen ->
         when {
             screen.destination == VehicleDestination.OBD && obdDependencies != null -> ObdRoute(
-                currentCar, obdDependencies, onBack = { obdOpen = false }, modifier = modifier
+                currentCar, obdDependencies,
+                garageCars = garageCars,
+                onBindVin = mileageModel::bindVin,
+                onMileage = { vin, km ->
+                    if (km > currentCar.mileage || (km == currentCar.mileage && currentCar.mileageUpdatedDateMillis != today)) {
+                        mileageModel.syncOdometer(vin, km)
+                    }
+                },
+                mileageError = mileage.error,
+                onBack = { obdOpen = false }, modifier = modifier
             )
             screen.form == ActiveForm.SERVICE -> ServiceFormScreen(
                 currentCar, service.form, onBack = serviceModel::closeForm,

@@ -1,5 +1,6 @@
 package com.example.carapp.data.obd
 
+import com.example.carapp.domain.obd.ObdPid
 import com.example.carapp.domain.obd.ObdTransport
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
@@ -14,9 +15,15 @@ import kotlin.coroutines.resumeWithException
 
 internal val READ_ONLY_COMMANDS = setOf(
     "ATZ", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0", "ATCAF1", "ATDP", "ATDPN",
-    "0100", "0120", "0140", "0104", "0105", "010C", "010D", "010F", "0110", "0111", "0142",
-    "03", "07", "0A"
-)
+    "0100", "0120", "0140", "0160", "0180", "01A0", "0902", "03", "07", "0A"
+) + ObdPid.entries.map { it.command }
+
+// A complete ELM prompt with an ECU error leaves the transport synchronized.
+internal fun checkedReply(reply: String): String {
+    require(listOf("CAN ERROR", "BUS ERROR", "UNABLE TO CONNECT", "BUFFER FULL", "BUS INIT: ERROR", "STOPPED")
+        .none { reply.contains(it, true) }) { "Sterownik nie zwrócił pełnej odpowiedzi." }
+    return reply
+}
 
 
 internal class StreamElmTransport<T : Closeable>(
@@ -54,11 +61,7 @@ internal class StreamElmTransport<T : Closeable>(
             result.append(next.toChar())
             if (result.length > 16384) throw IOException("Odpowiedź adaptera jest zbyt długa.")
         }
-        val reply = result.toString()
-        if (listOf("CAN ERROR", "BUS ERROR", "UNABLE TO CONNECT", "BUFFER FULL", "BUS INIT: ERROR").any { reply.contains(it, true) }) {
-            throw IOException("Nie udało się odczytać danych ze sterownika. Sprawdź adapter i zapłon.")
-        }
-        reply
+        checkedReply(result.toString())
     }
 
     private suspend fun <T> blocking(timeoutMillis: Long, action: () -> T): T = withTimeout(timeoutMillis) {

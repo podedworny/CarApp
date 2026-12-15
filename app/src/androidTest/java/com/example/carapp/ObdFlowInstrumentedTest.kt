@@ -63,7 +63,22 @@ class ObdFlowInstrumentedTest {
         compose.waitUntil(10000) { compose.onAllNodesWithText("Połączono ze sterownikiem").fetchSemanticsNodes().isNotEmpty() }
         scrollTo("Obroty silnika").assertIsDisplayed()
         compose.waitUntil(5000) { compose.onAllNodesWithText("83").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("Licznik auta · 90000 km · bez zapisu").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(85000, runBlocking { cars.getCars().single().mileage })
+        scrollTo("Przypisz VIN do auta").performClick()
+        compose.onNodeWithText("Przypisz VIN").performClick()
+        compose.waitUntil(10000) { runBlocking { cars.getCars().single().mileage == 90000 } }
+        assertEquals("1D4GP00R55B123456", runBlocking { cars.getCars().single().vin })
+        compose.onNodeWithText("Napięcie sterownika").assertDoesNotExist()
+        compose.onAllNodesWithText("Ostatnie odświeżenie", substring = true).assertCountEquals(1)
+        scrollTo("Brak odczytu").assertIsDisplayed()
+        scrollTo("Dane na żywo")
         capture("obd-live")
+        compose.onNodeWithText("Przepływ powietrza").assertDoesNotExist()
+        scrollTo("Powietrze i dolot").performClick()
+        scrollTo("Przepływ powietrza").assertIsDisplayed()
         scrollTo("Skan błędów").performClick()
         scrollTo("Skanuj kody błędów").performClick()
         compose.waitUntil(10000) { compose.onAllNodesWithText("P0133").fetchSemanticsNodes().isNotEmpty() }
@@ -72,10 +87,17 @@ class ObdFlowInstrumentedTest {
         compose.waitUntil(10000) { compose.onAllNodesWithText("Raport zapisany").fetchSemanticsNodes().isNotEmpty() }
         val persisted = runBlocking { reports.getReports(car.id).single() }
         assertFalse(persisted.demo)
+        assertEquals(DtcReadStatus.INCOMPLETE, persisted.scan.results.last().status)
         assertEquals(listOf("P0133", "P0300"), persisted.scan.results.first().codes)
         assertTrue(persisted.scan.readings.isNotEmpty())
         compose.onNodeWithContentDescription("Wróć: Dane na żywo").performClick()
-        compose.onNodeWithText("Połączono ze sterownikiem").assertExists()
+        scrollTo("Połączono ze sterownikiem").assertIsDisplayed()
+        scrollTo("Rozłącz").performClick()
+        scrollTo("Połącz z autem").performClick()
+        compose.waitUntil(10000) {
+            compose.onAllNodesWithText("VIN zgodny", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Przypisz VIN do auta").assertDoesNotExist()
         compose.onNodeWithContentDescription("Powrót do pojazdu").performClick()
         scrollTo("Diagnostyka OBD-II").performClick()
         scrollTo("Raporty").performClick()
@@ -85,6 +107,22 @@ class ObdFlowInstrumentedTest {
         compose.onNodeWithText("Adapter niepołączony").assertExists()
         capture("obd-report")
     }
+    @Test fun vinBindingSurvivesEditsAndGuardsMileageAcrossGarage() = runBlocking {
+        val other = car.copy(id = "other", registration = "OTHER")
+        val vin = "1D4GP00R55B123456"
+        cars.addCar(car)
+        cars.addCar(other)
+        assertTrue(runCatching { cars.updateMileage(car.id, 95000, vin) }.isFailure)
+        cars.bindVin(car.id, vin)
+        cars.updateCar(car.copy(year = 2011))
+        assertTrue(runCatching { cars.bindVin(other.id, vin) }.isFailure)
+        assertTrue(runCatching { cars.bindVin(car.id, "1D4GP00R55B123457") }.isFailure)
+        assertTrue(runCatching { cars.updateMileage(other.id, 95000, vin) }.isFailure)
+        assertTrue(runCatching { cars.updateMileage(car.id, 95000, "1D4GP00R55B123457") }.isFailure)
+        assertEquals(85000, cars.getCars().single { it.id == other.id }.mileage)
+        assertEquals(90000, LocalCarRepository(storage).updateMileage(car.id, 90000, vin).mileage)
+    }
+
     private fun scrollTo(text: String): SemanticsNodeInteraction {
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text))
         return compose.onNodeWithText(text)

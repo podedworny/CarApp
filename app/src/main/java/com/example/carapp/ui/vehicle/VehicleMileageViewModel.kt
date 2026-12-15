@@ -50,11 +50,32 @@ class VehicleMileageViewModel(private val car: Car, private val repository: CarR
         persist(mileage, input.copy(value = mileage.toString(), visible = false))
     }
 
-    private fun persist(mileage: Int, input: MileageState) {
+    fun bindVin(vin: String) {
+        val input = _state.value
+        if (input.saving || input.visible) return
         _state.value = input.copy(saving = true, error = null)
         viewModelScope.launch {
             try {
-                val updated = repository.updateMileage(car.id, mileage)
+                _state.value = MileageState(updatedCar = repository.bindVin(car.id, vin))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) {
+                _state.value = input.copy(error = "Nie udało się przypisać VIN. Sprawdź, czy nie należy do innego auta.")
+            }
+        }
+    }
+
+    fun syncOdometer(vin: String, mileage: Int) {
+        val input = _state.value
+        val current = input.updatedCar ?: car
+        if (input.saving || input.visible || current.vin != vin || mileage < current.mileage) return
+        persist(mileage, input, vin)
+    }
+
+    private fun persist(mileage: Int, input: MileageState, expectedVin: String? = null) {
+        _state.value = input.copy(saving = true, error = null)
+        viewModelScope.launch {
+            try {
+                val updated = repository.updateMileage(car.id, mileage, expectedVin)
                 saved["visible"] = false
                 _state.value = MileageState(updatedCar = updated)
             } catch (cancelled: CancellationException) { throw cancelled }

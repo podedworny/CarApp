@@ -289,13 +289,7 @@ class BleElmTransport(context: Context, private val address: String) : ObdTransp
             if (done) break
         }
 
-        val reply = result.toString()
-        if (listOf("CAN ERROR", "BUS ERROR", "UNABLE TO CONNECT", "BUFFER FULL", "BUS INIT: ERROR")
-                .any { reply.contains(it, true) }
-        ) {
-            throw IOException("Nie udało się odczytać danych ze sterownika. Sprawdź adapter i zapłon.")
-        }
-        reply
+        checkedReply(result.toString())
     }
 
     @SuppressLint("MissingPermission")

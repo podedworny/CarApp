@@ -1,6 +1,8 @@
 package com.example.carapp.data
 
+import android.content.SharedPreferences
 import com.example.carapp.domain.validation.ServiceDates
+import com.example.carapp.domain.obd.VehicleVin
 import com.example.carapp.domain.model.Car
 import com.example.carapp.domain.model.FuelSource
 import com.example.carapp.domain.repository.CarRepository
@@ -17,13 +19,26 @@ class LocalCarRepository(private val storage: LocalGarageStorage, private val to
         check(preferences.edit().putString("cars", encodeCars(cars.filterNot { it.id == car.id } + car)).commit()) { "Cannot save garage" }
     }
 
-    override suspend fun updateMileage(id: String, mileage: Int): Car = storage.access { preferences ->
+    override suspend fun bindVin(id: String, vin: String): Car = storage.access { preferences ->
+        require(VehicleVin.valid(vin))
+        val cars = decodeCars(preferences.getString("cars", "[]"))
+        val car = cars.single { it.id == id }
+        require(car.vin == null || car.vin == vin)
+        require(cars.none { it.id != id && it.vin == vin })
+        val updated = car.copy(vin = vin)
+        preferences.replaceCar(cars, updated)
+    }
+
+    override suspend fun updateMileage(id: String, mileage: Int, expectedVin: String?): Car = storage.access { preferences ->
         val cars = decodeCars(preferences.getString("cars", "[]"))
         val car = cars.firstOrNull { it.id == id } ?: error("Vehicle no longer exists")
+        // Recheck identity under the same storage lock as the write, even if the UI snapshot is stale.
+        if (expectedVin != null) {
+            require(VehicleVin.valid(expectedVin) && cars.singleOrNull { it.vin == expectedVin }?.id == id)
+        }
         require(mileage >= car.mileage) { "Mileage cannot decrease" }
         val updated = car.copy(mileage = mileage, mileageUpdatedDateMillis = today())
-        check(preferences.edit().putString("cars", encodeCars(cars.map { if (it.id == id) updated else it })).commit())
-        updated
+        preferences.replaceCar(cars, updated)
     }
 
     override suspend fun updateCar(car: Car): Car = storage.access { preferences ->
@@ -37,8 +52,7 @@ class LocalCarRepository(private val storage: LocalGarageStorage, private val to
             registration = car.registration,
             fuelSources = car.fuelSources
         )
-        check(preferences.edit().putString("cars", encodeCars(cars.map { if (it.id == car.id) updated else it })).commit())
-        updated
+        preferences.replaceCar(cars, updated)
     }
 
     override suspend fun deleteCar(id: String): Unit = storage.access { preferences ->
@@ -49,6 +63,12 @@ class LocalCarRepository(private val storage: LocalGarageStorage, private val to
             .remove(LocalGarageStorage.expenseKey(id)).remove(LocalGarageStorage.obdKey(id)).commit()) { "Cannot delete car" }
         storage.photoDirectory(id).deleteRecursively()
         Unit
+    }
+
+    private fun SharedPreferences.replaceCar(cars: List<Car>, updated: Car): Car {
+        val next = cars.map { if (it.id == updated.id) updated else it }
+        check(edit().putString("cars", encodeCars(next)).commit()) { "Cannot save garage" }
+        return updated
     }
 
     private fun decodeCars(json: String?): List<Car> {
@@ -68,14 +88,14 @@ class LocalCarRepository(private val storage: LocalGarageStorage, private val to
             Car(item.getString("id"), item.getString("brand"), item.getString("model"),
                 item.getInt("year"), item.getInt("mileage"), item.getString("registration"),
                 if (item.isNull("mileageUpdatedDateMillis")) null else item.getLong("mileageUpdatedDateMillis"),
-                fuelSources)
+                fuelSources, item.optString("vin").takeIf(VehicleVin::valid))
         }
     }
 
     private fun encodeCars(cars: List<Car>): String = JSONArray().apply {
         cars.forEach { car ->
             put(JSONObject().put("id", car.id).put("brand", car.brand).put("model", car.model)
-                .put("year", car.year).put("mileage", car.mileage).put("registration", car.registration)
+                .put("vin", car.vin).put("year", car.year).put("mileage", car.mileage).put("registration", car.registration)
                 .put("mileageUpdatedDateMillis", car.mileageUpdatedDateMillis ?: JSONObject.NULL)
                 .put("fuelSources", JSONArray(car.fuelSources.map { it.name })))
         }

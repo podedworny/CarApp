@@ -24,7 +24,8 @@ data class Car(
     /** Calendar date of the last confirmed odometer reading; null for legacy cars. */
     val mileageUpdatedDateMillis: Long? = null,
     /** Fuel/energy sources used by this vehicle (e.g. PETROL + LPG, or PETROL + ELECTRIC for PHEV). */
-    val fuelSources: Set<FuelSource> = emptySet()
+    val fuelSources: Set<FuelSource> = emptySet(),
+    val vin: String? = null
 )
 
 /** Mileage-based predictions become uncertain when the reading is older than 30 days or undated. */

@@ -161,6 +161,30 @@ class ObdViewModelTest {
         assertEquals(ObdConnectionState.DISCONNECTED, vm.state.value.connection)
     }
 
+    @Test fun `lost stream during scan reopens the same device once without inventing a report`() = runTest(dispatcher) {
+        val device = ObdDevice("AA", "Test")
+        val attempts = mutableListOf<ObdDevice>()
+        val first = Session().apply { failScan = true }
+        val vm = ObdViewModel("car", ObdDependencies(ObdDeviceScanner { emptyFlow() },
+            ObdSessionFactory {
+                attempts += it
+                if (attempts.size == 1) first else Session()
+            }, Reports()))
+        vm.connect(device)
+        runCurrent()
+        vm.scan()
+        runCurrent()
+        assertTrue(first.closed)
+        assertEquals(listOf(device, device), attempts)
+        assertEquals(ObdConnectionState.CONNECTED, vm.state.value.connection)
+        assertNull(vm.state.value.currentReport)
+        assertNotNull(vm.state.value.scanError)
+        vm.scan()
+        runCurrent()
+        assertNotNull(vm.state.value.currentReport)
+        vm.disconnect()
+    }
+
     private fun model(
         repo: Reports,
         session: Session,
@@ -171,6 +195,7 @@ class ObdViewModelTest {
         var closed = false
         var connectDelay = 0L
         var failPoll = false
+        var failScan = false
         override suspend fun connect(): ObdConnectionInfo {
             delay(connectDelay)
             return ObdConnectionInfo("Test", "CAN", setOf(12))
@@ -179,8 +204,11 @@ class ObdViewModelTest {
             check(!failPoll)
             return listOf(ObdReading(ObdPid.RPM, 900.0, 1000))
         }
-        override suspend fun scan() = ObdScan(1000, listOf(DtcResult(DtcKind.CONFIRMED,
-            DtcReadStatus.SUCCESS, listOf("P0133"))), listOf(ObdReading(ObdPid.RPM, 900.0, 1000)))
+        override suspend fun scan(): ObdScan {
+            if (failScan) throw java.io.IOException()
+            return ObdScan(1000, listOf(DtcResult(DtcKind.CONFIRMED,
+                DtcReadStatus.SUCCESS, listOf("P0133"))), listOf(ObdReading(ObdPid.RPM, 900.0, 1000)))
+        }
         override fun close() { closed = true }
     }
     private class Reports : ObdReportRepository {

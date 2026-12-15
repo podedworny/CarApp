@@ -22,11 +22,23 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.carapp.domain.model.Car
 import com.example.carapp.domain.obd.ObdDependencies
+import com.example.carapp.domain.obd.ObdPid
 
 @Composable
-fun ObdRoute(car: Car, dependencies: ObdDependencies, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ObdRoute(car: Car, dependencies: ObdDependencies, garageCars: List<Car>,
+             onBindVin: (String) -> Unit, onMileage: (String, Int) -> Unit,
+             mileageError: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val model: ObdViewModel = viewModel(key = "obd:${car.id}", factory = ObdViewModel.Factory(car.id, dependencies))
     val state by model.state.collectAsStateWithLifecycle()
+    val mileage = state.readings.firstOrNull { it.pid == ObdPid.ODOMETER }?.value?.toInt()
+    val vin = state.info?.vin
+    val otherCar = garageCars.firstOrNull { vin != null && it.vin == vin && it.id != car.id }
+    LaunchedEffect(state.connection, mileage, vin, car.vin, otherCar?.id) {
+        if (state.connection == ObdConnectionState.CONNECTED && mileage != null &&
+            vin != null && car.vin == vin && otherCar == null) {
+            onMileage(vin, mileage)
+        }
+    }
     val context = LocalContext.current
     val owner = LocalView.current.findViewTreeLifecycleOwner()
     val bluetoothAdapter = remember { context.getSystemService(BluetoothManager::class.java)?.adapter }
@@ -77,6 +89,9 @@ fun ObdRoute(car: Car, dependencies: ObdDependencies, onBack: () -> Unit, modifi
     ObdScreen(
         car = car,
         state = state,
+        mileageError = mileageError,
+        otherCar = otherCar,
+        onBindVin = onBindVin,
         onBack = { model.disconnect(); model.stopDeviceScan(); onBack() },
         onScanDevices = ::requestScan,
         onStopDeviceScan = model::stopDeviceScan,

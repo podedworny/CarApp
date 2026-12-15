@@ -48,7 +48,7 @@ fun GarageApp(viewModel: GarageViewModel, container: AppContainer) {
                     container.expenseRepository, onBack = viewModel::closeVehicle,
                     onDelete = { viewModel.requestDeleteCar(selectedCar.id) }, modifier = Modifier.padding(padding),
                     onCarUpdated = viewModel::updateCarSnapshot, onEdit = { viewModel.openEditCar(selectedCar.id) },
-                    obdDependencies = container.obd)
+                    obdDependencies = container.obd, garageCars = garage.cars)
             }
         } else garageState.SaveableStateProvider("garage") {
             GarageScreen(cars = garage.cars, loaded = !garage.loading,

@@ -281,7 +281,8 @@ class GarageViewModelTest {
             check(!failLoad)
             return cars.toList()
         }
-        override suspend fun updateMileage(id: String, mileage: Int): Car {
+        override suspend fun bindVin(id: String, vin: String): Car = error("Unexpected VIN pairing")
+        override suspend fun updateMileage(id: String, mileage: Int, expectedVin: String?): Car {
             val updated = cars.first { it.id == id }.copy(mileage = mileage)
             cars.replaceAll { if (it.id == id) updated else it }
             return updated

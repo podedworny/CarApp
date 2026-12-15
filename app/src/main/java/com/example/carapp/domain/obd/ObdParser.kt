@@ -46,7 +46,12 @@ object ObdParser {
     }
 
     fun reading(raw: String, pid: ObdPid, at: Long): ObdReading? {
-        val frame = frames(raw, 0x41).firstOrNull { it.size >= 2 + pid.bytes && it[1] == pid.code } ?: return null
+        val replies = frames(raw, 0x41).filter { it.getOrNull(1) == pid.code }
+        // Never pick an arbitrary odometer when multiple control units disagree.
+        val frame = if (pid == ObdPid.ODOMETER) {
+            replies.distinct().singleOrNull()?.takeIf { it.size == 2 + pid.bytes }
+        } else replies.firstOrNull { it.size >= 2 + pid.bytes }
+        if (frame == null) return null
         return pid.decode(frame.drop(2))?.let { ObdReading(pid, it, at) }
     }
 

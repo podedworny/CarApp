@@ -14,6 +14,7 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
     private val _state = MutableStateFlow(ObdState())
     val state = _state.asStateFlow()
     private var session: ObdSession? = null
+    private var activeDevice: ObdDevice? = null
     private var epoch = 0
     private var deviceScanEpoch = 0
     private var connectionJob: Job? = null
@@ -73,27 +74,33 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
     }
 
     fun connect(device: ObdDevice) {
+        connect(device, recovering = false)
+    }
+
+    private fun connect(device: ObdDevice, recovering: Boolean) {
         stopDeviceScan()
         disconnect()
         val generation = epoch
-        val attempts = alternatives.firstOrNull { it.first() == device } ?: listOf(device)
-        _state.value = _state.value.copy(connection = ObdConnectionState.CONNECTING, info = null, readings = emptyList(),
-            traces = emptyMap(), error = null, currentReport = null, savedReportId = null)
+        val attempts = if (recovering) listOf(device) else alternatives.firstOrNull { it.first() == device } ?: listOf(device)
+        _state.value = _state.value.copy(connection = ObdConnectionState.CONNECTING, info = null, refreshedAt = null, readings = emptyList(),
+            traces = emptyMap(), error = null, scanError = null, currentReport = null, savedReportId = null)
         connectionJob = viewModelScope.launch {
             try {
                 val info = connectFirstAvailable(attempts)
                 val current = session ?: return@launch
                 if (generation != epoch) return@launch
-                _state.value = _state.value.copy(connection = ObdConnectionState.CONNECTED, info = info)
+                _state.value = _state.value.copy(connection = ObdConnectionState.CONNECTED, info = info,
+                    scanError = if (recovering) "Przywrócono połączenie. Powtórz skan błędów." else null)
                 pollJob = viewModelScope.launch polling@{
                     try {
                         while (isActive && generation == epoch) {
                             if (!_state.value.scanning) {
-                                val readings = withTimeout(15000) { current.readLive() }
+                                val readings = withTimeout(45000) { current.readLive() }
                                 if (generation != epoch) return@polling
                                 val traces = _state.value.traces.toMutableMap()
                                 readings.forEach { reading -> traces[reading.pid] = (traces[reading.pid].orEmpty() + reading.value).takeLast(30) }
-                                _state.value = _state.value.copy(readings = readings, traces = traces)
+                                _state.value = _state.value.copy(readings = readings, traces = traces,
+                                    refreshedAt = System.currentTimeMillis())
                             }
                             delay(1200)
                         }
@@ -113,7 +120,7 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
             val candidate = dependencies.sessions.create(device)
             session = candidate
             try {
-                return withTimeout(45000) { candidate.connect() }
+                return withTimeout(45000) { candidate.connect() }.also { activeDevice = device }
             } catch (error: Exception) {
                 candidate.close()
                 currentCoroutineContext().ensureActive()
@@ -129,7 +136,8 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
         val info = _state.value.info ?: return
         if (_state.value.connection != ObdConnectionState.CONNECTED || _state.value.scanning || _state.value.saving) return
         val generation = epoch
-        _state.value = _state.value.copy(scanning = true, error = null)
+        _state.value = _state.value.copy(scanning = true, error = null, scanError = null,
+            currentReport = null, savedReportId = null, reportError = null)
         scanJob = viewModelScope.launch {
             try {
                 val scan = withTimeout(45000) { current.scan() }
@@ -137,9 +145,21 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
                     _state.value = _state.value.copy(scanning = false, currentReport = ObdReport(UUID.randomUUID().toString(),
                         carId, info.adapter, info.protocol, false, scan), savedReportId = null)
                 }
-            } catch (timeout: TimeoutCancellationException) { fail(generation, timeout) }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (error: Exception) { fail(generation, error) }
+            } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                if (generation != epoch) return@launch
+                val device = activeDevice
+                when {
+                    error is TimeoutCancellationException || error is IOException -> {
+                        // A timed-out stream may still contain a late reply. Reopen it once.
+                        if (device != null) connect(device, recovering = true) else fail(generation, error)
+                    }
+                    error is CancellationException -> throw error
+                    error is SecurityException -> fail(generation, error)
+                    else -> _state.value = _state.value.copy(scanning = false,
+                        scanError = "Nie udało się odczytać kodów. Powtórz skan.")
+                }
+            }
         }
     }
 
@@ -174,6 +194,7 @@ class ObdViewModel(private val carId: String, private val dependencies: ObdDepen
         epoch++
         session?.close()
         session = null
+        activeDevice = null
         connectionJob?.cancel(); pollJob?.cancel(); scanJob?.cancel()
         _state.value = _state.value.copy(connection = ObdConnectionState.DISCONNECTED, scanning = false,
             devices = emptyList(), devicesSearched = false)

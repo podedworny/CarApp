@@ -46,7 +46,45 @@ class Elm327SessionTest {
         session.close()
     }
 
+    @Test fun `truncated mode preserves other results and live readings without extra polling`() = runTest {
+        val transport = ScriptedTransport()
+        transport.replies["07"] = "47 01 04"
+        val session = Elm327Session(transport, "Test")
+        session.connect()
+        val latest = session.readLive()
+        val scan = session.scan()
+        assertEquals(latest, scan.readings)
+        assertEquals(listOf("03", "07", "0A"), transport.calls.takeLast(3))
+        assertEquals(listOf("P0133"), scan.results.first().codes)
+        assertEquals(DtcReadStatus.INCOMPLETE, scan.results[1].status)
+        assertFalse(transport.closed)
+        assertEquals(2, session.readLive().size)
+    }
+
+    @Test fun `odometer rejects invalid sentinel truncated and conflicting replies`() {
+        val valid = "41 A6 00 0D BB A0"
+        listOf("41 A6 FF FF FF FF", "41 A6 00 00 00 00", "41 A6 00 01", "41 31 12 34",
+            "$valid\r41 A6 00 0D BB A1").forEach {
+            assertNull(ObdParser.reading(it, ObdPid.ODOMETER, 1))
+        }
+        assertEquals(90000.0, ObdParser.reading(valid, ObdPid.ODOMETER, 1)!!.value, 0.0)
+    }
+
+    @Test fun `odometer requires consecutive consistent readings`() = runTest {
+        val transport = ScriptedTransport()
+        transport.replies.putAll(mapOf("0100" to "41 00 00 00 00 01", "0120" to "41 20 00 00 00 01",
+            "0140" to "41 40 00 00 00 01", "0160" to "41 60 00 00 00 01", "0180" to "41 80 00 00 00 01",
+            "01A0" to "41 A0 04 00 00 00", "01A6" to "41 A6 00 01 00 00"))
+        val session = Elm327Session(transport, "Test")
+        session.connect()
+        assertTrue(session.readLive().isEmpty())
+        transport.replies["01A6"] = "41 A6 00 0D BB A0"
+        assertTrue(session.readLive().isEmpty())
+        assertEquals(90000.0, session.readLive().single().value, 0.0)
+    }
+
     private class ScriptedTransport : ObdTransport {
+        val replies = mutableMapOf<String, String>()
         var optionalPageMissing = false
         val calls = mutableListOf<String>()
         var closed = false
@@ -60,7 +98,7 @@ class Elm327SessionTest {
             maximumConcurrent = maxOf(maximumConcurrent, concurrent)
             delay(1)
             concurrent--
-            return when (command) {
+            return replies[command] ?: when (command) {
                 "ATZ" -> "vLinker"
                 "0100" -> when {
                     noEcu -> "NO DATA"
